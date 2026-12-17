@@ -12,13 +12,15 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout full repository history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Verify tag matches manifest.json version
         run: |
@@ -44,6 +46,11 @@ jobs:
           ./scripts/pack.sh
           ls -lh dist/
 
+      - name: Generate structured release notes from commits
+        run: |
+          node scripts/release-notes.mjs "${GITHUB_REF_NAME}" --out /tmp/release-notes.md
+          cat /tmp/release-notes.md
+
       - name: Publish or update GitHub Release with zip archive
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,5 +67,5 @@ jobs:
           else
             gh release create "$TAG" "$ZIP_PATH" \
               --title "XPlus ${TAG}" \
-              --generate-notes
+              --notes-file /tmp/release-notes.md
           fi
