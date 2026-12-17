@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>XPlus Settings</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">X<span>+</span></div>
+      <div class="brand-text">
+        <div class="title-row">
+          <h1>XPlus</h1>
+          <span class="ver" id="version-badge">v0.1.0</span>
+        </div>
+        <p data-i18n="subtitle">Open Enhancement Hub for X</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="lang-btn" class="lang-btn" type="button" title="Switch Language">EN</button>
+      <label class="switch switch-master" title="Enable / Disable XPlus">
+        <input type="checkbox" data-k="enabled">
+        <span class="slider"></span>
+      </label>
+    </div>
+  </header>
+
+  <section class="status-bar" id="status-bar" data-state="inactive">
+    <div class="status-left">
+      <span class="status-dot" id="status-dot"></span>
+      <div class="status-copy">
+        <div class="status-label" id="status-label">Open x.com to activate</div>
+        <div class="status-metrics" id="status-metrics"></div>
+      </div>
+    </div>
+    <button id="refresh-btn" class="icon-btn" type="button" title="Refresh" aria-label="Refresh" hidden>&#8635;</button>
+  </section>
+
+  <main class="content" id="settings-container">
+    <section class="group">
+      <h2 class="group-title" data-i18n="sectionCore">Timeline Metrics</h2>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showViews">Restore View Counts</span>
+          <span class="row-desc" data-i18n="showViewsDesc">Show timeline views &amp; click for analytics</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showViews">
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <label class="row row-sub" data-dep="showViews">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="viewsLayout">Views Alignment</span>
+        </div>
+        <select class="select" data-k="viewsLayout">
+          <option value="equal" data-i18n="layoutEqual">4-Column Equal (Native)</option>
+          <option value="left" data-i18n="layoutLeft">Before Reply (Left)</option>
+          <option value="right" data-i18n="layoutRight">Compact Right</option>
+        </select>
+      </label>
+
+      <label class="row row-sub" data-dep="showViews">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showEngagementRate">Inline Engagement Rate (ER%)</span>
+          <span class="row-desc" data-i18n="showEngagementRateDesc">Always available on Views hover tooltip</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showEngagementRate">
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <div class="divider"></div>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showBookmarks">Show Bookmark Counts</span>
+          <span class="row-desc" data-i18n="showBookmarksDesc">Inline count beside native bookmark button</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showBookmarks">
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <label class="row row-sub" data-dep="showBookmarks">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="hideZeroBookmarks">Hide Zero Bookmarks</span>
+          <span class="row-desc" data-i18n="hideZeroBookmarksDesc">Match X native behavior when count is 0</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="hideZeroBookmarks">
+          <span class="slider"></span>
+        </span>
+      </label>
+    </section>
+
+    <section class="group">
+      <h2 class="group-title" data-i18n="sectionMeta">Post Metadata</h2>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showSource">Show Client Source</span>
+          <span class="row-desc" data-i18n="showSourceDesc">Display posting client when provided by X</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showSource">
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showFlags">Show Edit &amp; Sensitive Flags</span>
+          <span class="row-desc" data-i18n="showFlagsDesc">Mark edited posts and sensitive flag warnings</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showFlags">
+          <span class="slider"></span>
+        </span>
+      </label>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <button id="reset-btn" class="reset-btn" type="button" data-i18n="resetBtn">Reset Defaults</button>
+    <span class="footer-note" data-i18n="footerBadge">Zero API Calls · @DPIT_HQ</span>
+  </footer>
+
+  <script src="../shared/constants.js"></script>
+  <script src="../shared/i18n.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

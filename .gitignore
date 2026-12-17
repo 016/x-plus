@@ -1,0 +1,15 @@
+# Private development notes & internal working drafts (tracked in nested repo if desired)
+todo/
+
+# Release build artifacts
+dist/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Dependencies (project is zero-dependency, ignored just in case)
+node_modules/

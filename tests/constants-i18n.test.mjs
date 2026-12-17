@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+
+const constants = require('../src/shared/constants.js');
+const i18n = require('../src/shared/i18n.js');
+
+test('DEFAULT_CONFIG matches restrained native defaults', () => {
+  const d = constants.DEFAULT_CONFIG;
+  assert.equal(d.enabled, true);
+  assert.equal(d.language, 'auto');
+  assert.equal(d.showViews, true);
+  assert.equal(d.viewsLayout, 'equal');
+  assert.equal(d.showBookmarks, true);
+  assert.equal(d.hideZeroBookmarks, true);
+  assert.equal(d.showEngagementRate, false);
+  assert.equal(d.showSource, true);
+  assert.equal(d.showFlags, true);
+});
+
+test('sanitizeConfig keeps valid fields and rejects invalid values', () => {
+  const cfg = constants.sanitizeConfig({
+    enabled: false,
+    language: 'zh',
+    viewsLayout: 'left',
+    showEngagementRate: true,
+    hideZeroBookmarks: false,
+    showViews: 'not-a-bool'
+  });
+  assert.equal(cfg.enabled, false);
+  assert.equal(cfg.language, 'zh');
+  assert.equal(cfg.viewsLayout, 'left');
+  assert.equal(cfg.showEngagementRate, true);
+  assert.equal(cfg.hideZeroBookmarks, false);
+  assert.equal(cfg.showViews, true); // fallback to default
+
+  const badEnum = constants.sanitizeConfig({ viewsLayout: 'invalid', language: 'fr' });
+  assert.equal(badEnum.viewsLayout, 'equal');
+  assert.equal(badEnum.language, 'auto');
+});
+
+test('i18n resolves languages and interpolates placeholders', () => {
+  assert.equal(i18n.resolveLanguage('en', 'zh-CN'), 'en');
+  assert.equal(i18n.resolveLanguage('zh', 'en-US'), 'zh');
+  assert.equal(i18n.resolveLanguage('auto', 'zh-CN'), 'zh');
+  assert.equal(i18n.resolveLanguage('auto', 'zh-TW'), 'zh');
+  assert.equal(i18n.resolveLanguage('auto', 'en-US'), 'en');
+
+  assert.equal(
+    i18n.t('en', 'statusMetrics', { tweets: 12, users: 4 }),
+    '12 posts · 4 authors cached'
+  );
+  assert.equal(
+    i18n.t('zh', 'editedTitle', { count: 2 }),
+    '已编辑 2 次'
+  );
+});
+
+test('manifest.json references valid files, minimal permissions, and valid locale keys', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  assert.equal(manifest.manifest_version, 3);
+  assert.equal(manifest.version, constants.VERSION);
+  assert.deepEqual(manifest.permissions, ['storage']);
+
+  // Verify icons and popup exist
+  for (const iconPath of Object.values(manifest.icons)) {
+    assert.ok(fs.existsSync(path.join(ROOT, iconPath)), `Missing icon: ${iconPath}`);
+  }
+  assert.ok(fs.existsSync(path.join(ROOT, manifest.action.default_popup)), 'Missing popup html');
+
+  // Verify all content scripts exist
+  for (const cs of manifest.content_scripts) {
+    for (const jsPath of cs.js) {
+      assert.ok(fs.existsSync(path.join(ROOT, jsPath)), `Missing content script: ${jsPath}`);
+    }
+  }
+
+  // Verify __MSG_*__ keys exist in both en and zh_CN locales
+  const enMsgs = JSON.parse(fs.readFileSync(path.join(ROOT, '_locales/en/messages.json'), 'utf8'));
+  const zhMsgs = JSON.parse(fs.readFileSync(path.join(ROOT, '_locales/zh_CN/messages.json'), 'utf8'));
+  for (const field of [manifest.name, manifest.description, manifest.action.default_title]) {
+    const m = field.match(/^__MSG_(.+)__$/);
+    assert.ok(m, `Expected __MSG_*__ placeholder, got: ${field}`);
+    assert.ok(enMsgs[m[1]]?.message, `Missing EN locale key: ${m[1]}`);
+    assert.ok(zhMsgs[m[1]]?.message, `Missing ZH locale key: ${m[1]}`);
+  }
+});

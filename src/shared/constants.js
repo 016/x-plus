@@ -1,0 +1,69 @@
+(() => {
+  'use strict';
+
+  const VERSION = '0.1.0';
+  const STORAGE_KEY = 'xplus_config_v1';
+  const CONFIG_ATTR = 'data-xplus-cfg';
+  const CONFIG_EVENT = 'xplus:config-sync';
+  const RPC_MAGIC = 'xplus-rpc-v1';
+
+  const VIEWS_LAYOUTS = Object.freeze(['equal', 'left', 'right']);
+  const LANGUAGES = Object.freeze(['auto', 'en', 'zh']);
+
+  /** @type {Readonly<XPlusConfig>} */
+  const DEFAULT_CONFIG = Object.freeze({
+    enabled: true,
+    language: 'auto',
+    showViews: true,
+    viewsLayout: 'equal',
+    showBookmarks: true,
+    hideZeroBookmarks: true,
+    showEngagementRate: false,
+    showSource: true,
+    showFlags: true
+  });
+
+  /**
+   * Merge and validate a partial user config against DEFAULT_CONFIG.
+   * @param {Record<string, unknown> | null | undefined} raw
+   * @returns {XPlusConfig}
+   */
+  function sanitizeConfig(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return {
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_CONFIG.enabled,
+      language: LANGUAGES.includes(src.language) ? src.language : DEFAULT_CONFIG.language,
+      showViews: typeof src.showViews === 'boolean' ? src.showViews : DEFAULT_CONFIG.showViews,
+      viewsLayout: VIEWS_LAYOUTS.includes(src.viewsLayout) ? src.viewsLayout : DEFAULT_CONFIG.viewsLayout,
+      showBookmarks: typeof src.showBookmarks === 'boolean' ? src.showBookmarks : DEFAULT_CONFIG.showBookmarks,
+      hideZeroBookmarks: typeof src.hideZeroBookmarks === 'boolean'
+        ? src.hideZeroBookmarks
+        : DEFAULT_CONFIG.hideZeroBookmarks,
+      showEngagementRate: typeof src.showEngagementRate === 'boolean'
+        ? src.showEngagementRate
+        : DEFAULT_CONFIG.showEngagementRate,
+      showSource: typeof src.showSource === 'boolean' ? src.showSource : DEFAULT_CONFIG.showSource,
+      showFlags: typeof src.showFlags === 'boolean' ? src.showFlags : DEFAULT_CONFIG.showFlags
+    };
+  }
+
+  const exported = Object.freeze({
+    VERSION,
+    STORAGE_KEY,
+    CONFIG_ATTR,
+    CONFIG_EVENT,
+    RPC_MAGIC,
+    VIEWS_LAYOUTS,
+    LANGUAGES,
+    DEFAULT_CONFIG,
+    sanitizeConfig
+  });
+
+  const root = typeof globalThis !== 'undefined' ? globalThis : window;
+  root.__XPlusNS = root.__XPlusNS || {};
+  root.__XPlusNS.constants = exported;
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+})();

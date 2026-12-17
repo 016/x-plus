@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "XPlus — Open Enhancement Hub for X"
+  },
+  "extDescription": {
+    "message": "Zero-request enhancement hub for X: restore timeline view counts, bookmark counts, engagement rate, client source, and post flags."
+  },
+  "actionTitle": {
+    "message": "XPlus Settings"
+  }
+}
