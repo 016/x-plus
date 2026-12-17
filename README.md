@@ -27,7 +27,7 @@
 
 ---
 
-## Features in v0.4.1
+## Features in v0.5.0
 
 | Module | Default | Description |
 | :--- | :---: | :--- |
@@ -43,6 +43,7 @@
 | **Exact Timestamp / Source / Flags** | Mixed | Subtitle-style exact timestamp (with optional native relative time replacement), client source, edit count (`✎N`), and `possibly_sensitive` flags. |
 | **Feed Declutter** | OFF | Optional soft-collapse for Promoted Ad cards (click to expand, virtual-scroll safe) and one-click toggle to hide the action-bar Grok button. |
 | **Timeline CSV / JSON Export & Diagnostics** | ON | Export all captured posts in the current session to Excel-ready UTF-8 BOM CSV or JSON, plus one-click Markdown diagnostic report copy. |
+| **4-Tab Workbench Popup & Update Check** | ON | Organized 368px 4-Tab control panel (`Metrics` · `Display` · `Data` · `About`) with zero-permission 24h GitHub update checks, one-click diagnostic-assisted Issue reporting, and quick links. |
 
 ---
 
@@ -78,7 +79,7 @@ Run the zero-dependency unit test suite (Node.js 18+):
 node --test tests/*.test.mjs
 ```
 
-Build a clean Chrome Web Store release archive (`dist/x-plus-v0.4.1.zip`):
+Build a clean Chrome Web Store release archive (`dist/x-plus-v0.5.0.zip`):
 
 ```bash
 ./scripts/pack.sh

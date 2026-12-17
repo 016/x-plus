@@ -39,10 +39,18 @@ XPlus 坚持**「零额外 API 请求 + 轻量模块化底座」**的产品原�
 
 ---
 
-## v0.4.1 — 二级推文详情页全量挂载与 SPA 管道加固（当前版本）
+## v0.4.1 — 二级推文详情页全量挂载与老账号兼容（已完成）
 
 - [x] **主推文详情页 `/status/:id` 全模块适配**：在主推文底部元数据行顺序挂载 `+ΔViews`、`· ER%`、干货/破圈信号灯与编辑/敏感标记；操作栏恢复转发引用拆解 `(N)` 与 4 指标 `+N` 流量趋势弹窗；原生收藏数自动去重；复制 Markdown 与媒体下载移至分享右侧；适配两行 `@handle` 作者徽章，并同步支持隐藏主推文头部 Grok 图标。
-- [x] **采集器、Redux 实时订阅与 SPA 路由加固**：`extractor.js` 倒序压栈确保 `TweetDetail` 首条主推文优先解析，过滤 React `$$typeof` / `children` / `pendingProps` 并将网络遍历预算提升至 15 万；接入按引用比对节流的 `reduxStore.subscribe()` 与 `history.pushState`/`popstate` 路由监听；强化主推文内嵌引用隔离与虚拟列表 `data-xplus-tid` 防复用串数据机制。
+- [x] **采集器、Redux 实时订阅、老账号短 ID 与 SPA 路由加固**：`extractor.js` 倒序压栈确保 `TweetDetail` 首条主推文优先解析，过滤 React `$$typeof` / `children` / `pendingProps` 并将网络遍历预算提升至 15 万；放宽 User ID 校验兼容 2013 年前 1~9 位老账号并增设 `usersByHandle` 二级索引；接入按引用比对节流的 `reduxStore.subscribe()` 与 `history.pushState`/`popstate` 路由监听；强化主推文内嵌引用隔离与虚拟列表 `data-xplus-tid` 防复用串数据机制。
+
+---
+
+## v0.5.0 — 4-Tab 专业工作台弹窗、零权限版本检测与社区反馈中心（当前版本）
+
+- [x] **368px 四标签页专业控制台**：将全部 18 项设置与工具重组为 `指标` · `体验` · `数据` · `关于` 四个清晰标签页（支持键盘方向键与 ARIA 无障碍切换），大幅减少滚动，操作层次清晰。
+- [x] **零额外权限版本检测**：打开 Popup 按 24 小时本地缓存自动向 GitHub Releases API 检测更新（自动兜底 `main/manifest.json`），支持关于页一键强刷，严格保持单一 `storage` 权限；发现新版本时在顶栏版本号与「关于」Tab 亮起直达提示。
+- [x] **官方链接与诊断辅助反馈中心**：「关于」Tab 2×2 精致入口卡片 + 底部常驻 4 图标快捷外链，直达 GitHub Issues（`016/x-plus/issues`）、X（`@DPIT_HQ`）、官网（`dpit.lib00.com`）与开源仓库，内置「复制诊断日志并前往提交 Issue」快捷助手。
 
 ---
 

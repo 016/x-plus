@@ -39,10 +39,18 @@ XPlus follows a **zero-extra-API, modular foundation** philosophy: keep the core
 
 ---
 
-## v0.4.1 — Focal Detail Page Full Mounting & SPA Pipeline Hardening (Current)
+## v0.4.1 — Focal Detail Page Full Mounting & Legacy User ID Support (Shipped)
 
 - [x] **Full Focal `/status/:id` Module Support**: Mounts `+ΔViews`, `ER%`, High-Save / Breakout signals, and Edit/Sensitive flags cleanly in the focal metadata strip, enables quote split `(N)` and 4-metric traffic deltas on focal action bars, deduplicates native bookmark counts, moves Markdown Copy & Media Download after Share, adapts 2-line focal `@handle` author badges, and hides focal-header Grok icons.
-- [x] **Extractor, Live Redux & SPA Route Hardening**: Reverse-stack DFS ensures `TweetDetail` `entries[0]` parses before replies, skips React `$$typeof` / `children` / `pendingProps` nodes, raises network traversal budget to 150k, adds ref-diffed `reduxStore.subscribe()` + `history.pushState`/`popstate` route watchers, hardens focal quoted-tweet isolation, and adds virtual-scroll `data-xplus-tid` anti-stale guards.
+- [x] **Extractor, Live Redux, Legacy IDs & SPA Route Hardening**: Reverse-stack DFS ensures `TweetDetail` `entries[0]` parses before replies, skips React `$$typeof` / `children` / `pendingProps` nodes, raises network traversal budget to 150k, supports pre-2013 short User IDs (1–9 digits) with `usersByHandle` secondary index, adds ref-diffed `reduxStore.subscribe()` + `history.pushState`/`popstate` route watchers, hardens focal quoted-tweet isolation, and adds virtual-scroll `data-xplus-tid` anti-stale guards.
+
+---
+
+## v0.5.0 — 4-Tab Workbench Popup, Zero-Permission Update Check & Feedback Hub (Current)
+
+- [x] **368px 4-Tab Segmented Popup**: Reorganized all 18 settings and tools into `Metrics`, `Display`, `Data`, and `About` tabs with keyboard/ARIA navigation so every panel fits comfortably with minimal scrolling.
+- [x] **Zero-Permission Version Check**: Checks GitHub Releases API (with automatic fallback to `main/manifest.json`) using a 24h local cache plus manual "Check Now" refresh — strictly maintaining `permissions: ["storage"]` only — and highlights available updates on both the header badge and `About` tab.
+- [x] **Community & Diagnostic-Assisted Issue Hub**: 2×2 link cards in `About` + persistent 4-icon footer for GitHub Issues (`016/x-plus/issues`), X (`@DPIT_HQ`), Website (`dpit.lib00.com`), and GitHub Repo, plus one-click "Copy Diagnostic Report & Open Issue".
 
 ---
 

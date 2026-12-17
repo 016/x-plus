@@ -1,11 +1,22 @@
 (() => {
   'use strict';
 
-  const VERSION = '0.4.1';
+  const VERSION = '0.5.0';
   const STORAGE_KEY = 'xplus_config_v1';
+  const VERSION_CACHE_KEY = 'xplus_version_cache_v1';
   const CONFIG_ATTR = 'data-xplus-cfg';
   const CONFIG_EVENT = 'xplus:config-sync';
   const RPC_MAGIC = 'xplus-rpc-v1';
+
+  const LINKS = Object.freeze({
+    repo: 'https://github.com/016/x-plus',
+    issues: 'https://github.com/016/x-plus/issues',
+    releases: 'https://github.com/016/x-plus/releases',
+    releaseApi: 'https://api.github.com/repos/016/x-plus/releases/latest',
+    rawManifest: 'https://raw.githubusercontent.com/016/x-plus/main/manifest.json',
+    website: 'https://dpit.lib00.com',
+    x: 'https://x.com/DPIT_HQ'
+  });
 
   const VIEWS_LAYOUTS = Object.freeze(['equal', 'left', 'right']);
   const TRAFFIC_RETENTION_OPTIONS = Object.freeze([24, 48, 72, 168, 336, 672]);
@@ -93,9 +104,11 @@
   const exported = Object.freeze({
     VERSION,
     STORAGE_KEY,
+    VERSION_CACHE_KEY,
     CONFIG_ATTR,
     CONFIG_EVENT,
     RPC_MAGIC,
+    LINKS,
     VIEWS_LAYOUTS,
     TRAFFIC_RETENTION_OPTIONS,
     LANGUAGES,

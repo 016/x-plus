@@ -4,39 +4,119 @@
   const ns = globalThis.__XPlusNS;
   if (!ns || !ns.constants || !ns.i18n) return;
 
-  const { VERSION, STORAGE_KEY, DEFAULT_CONFIG, sanitizeConfig } = ns.constants;
+  const {
+    VERSION,
+    STORAGE_KEY,
+    VERSION_CACHE_KEY,
+    LINKS,
+    DEFAULT_CONFIG,
+    sanitizeConfig
+  } = ns.constants;
   const { createTranslator } = ns.i18n;
+  const versionCheck = ns.versionCheck || null;
 
   let config = sanitizeConfig(DEFAULT_CONFIG);
   let lastStats = null;
   let lastTrafficStats = null;
   let lastRpcError = null;
+  let lastUpdateResult = null;
+  let checkingUpdate = false;
   let activeTabId = null;
-  let copyFeedbackTimer = null;
-  let copyFeedbackText = '';
+  let currentUiTab = 'metrics';
+  let statusFlashTimer = null;
+  let statusFlashText = '';
 
   const inputs = document.querySelectorAll('[data-k]');
   const depRows = document.querySelectorAll('[data-dep]');
-  const settingsContainer = document.getElementById('settings-container');
+  const pauseableEls = document.querySelectorAll('[data-pauseable="1"]');
+  const tabBtns = Array.from(document.querySelectorAll('[data-tab]'));
+  const tabPanels = Array.from(document.querySelectorAll('[data-panel]'));
+
   const langBtn = document.getElementById('lang-btn');
   const resetBtn = document.getElementById('reset-btn');
   const copyLogBtn = document.getElementById('copy-log-btn');
   const refreshBtn = document.getElementById('refresh-btn');
+  const diagCopyBtn = document.getElementById('diag-copy-btn');
+  const diagRefreshBtn = document.getElementById('diag-refresh-btn');
   const exportCsvBtn = document.getElementById('export-csv-btn');
   const exportJsonBtn = document.getElementById('export-json-btn');
+  const exportSummary = document.getElementById('export-summary');
   const trafficCacheMeta = document.getElementById('traffic-cache-meta');
   const trafficClearBtn = document.getElementById('traffic-clear-btn');
   const statusBar = document.getElementById('status-bar');
   const statusLabel = document.getElementById('status-label');
   const statusMetrics = document.getElementById('status-metrics');
   const versionBadge = document.getElementById('version-badge');
+  const headerUpdatePill = document.getElementById('header-update-pill');
+  const tabAboutDot = document.getElementById('tab-about-dot');
+  const updateCard = document.getElementById('update-card');
+  const verCurrent = document.getElementById('ver-current');
+  const verLatest = document.getElementById('ver-latest');
+  const updateStatusText = document.getElementById('update-status-text');
+  const updateCheckedAge = document.getElementById('update-checked-age');
+  const checkUpdateBtn = document.getElementById('check-update-btn');
+  const downloadUpdateLink = document.getElementById('download-update-link');
+  const issueWithLogBtn = document.getElementById('issue-with-log-btn');
 
-  if (versionBadge) {
-    versionBadge.textContent = `v${VERSION}`;
-  }
+  const footerLinkWeb = document.getElementById('footer-link-web');
+  const footerLinkX = document.getElementById('footer-link-x');
+  const footerLinkGithub = document.getElementById('footer-link-github');
+  const footerLinkIssues = document.getElementById('footer-link-issues');
+
+  if (versionBadge) versionBadge.textContent = `v${VERSION}`;
+  if (verCurrent) verCurrent.textContent = `v${VERSION}`;
 
   function getTranslator() {
     return createTranslator(config.language);
+  }
+
+  function setActiveUiTab(tabKey, focusTab = false) {
+    const valid = tabBtns.some((b) => b.getAttribute('data-tab') === tabKey);
+    const nextTab = valid ? tabKey : 'metrics';
+    currentUiTab = nextTab;
+
+    for (const btn of tabBtns) {
+      const isSelected = btn.getAttribute('data-tab') === nextTab;
+      btn.classList.toggle('is-active', isSelected);
+      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      btn.setAttribute('tabindex', isSelected ? '0' : '-1');
+      if (isSelected && focusTab) btn.focus();
+    }
+
+    for (const panel of tabPanels) {
+      const isMatch = panel.getAttribute('data-panel') === nextTab;
+      panel.hidden = !isMatch;
+      panel.classList.toggle('is-active', isMatch);
+    }
+  }
+
+  tabBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      setActiveUiTab(btn.getAttribute('data-tab'));
+    });
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const next = tabBtns[(idx + 1) % tabBtns.length];
+        setActiveUiTab(next.getAttribute('data-tab'), true);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const prev = tabBtns[(idx - 1 + tabBtns.length) % tabBtns.length];
+        setActiveUiTab(prev.getAttribute('data-tab'), true);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        setActiveUiTab(tabBtns[0].getAttribute('data-tab'), true);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        setActiveUiTab(tabBtns[tabBtns.length - 1].getAttribute('data-tab'), true);
+      }
+    });
+  });
+
+  if (headerUpdatePill) {
+    headerUpdatePill.addEventListener('click', () => {
+      setActiveUiTab('about', true);
+    });
   }
 
   function applyI18n() {
@@ -52,15 +132,17 @@
       langBtn.textContent = tr.lang === 'zh' ? 'EN' : '中';
       langBtn.title = tr.lang === 'zh' ? 'Switch to English' : '切换为中文';
     }
-    if (copyLogBtn) {
-      copyLogBtn.title = tr.t('copyLogTitle');
-    }
-    if (refreshBtn) {
-      refreshBtn.title = tr.t('refreshTitle');
-    }
+    if (copyLogBtn) copyLogBtn.title = tr.t('copyLogTitle');
+    if (refreshBtn) refreshBtn.title = tr.t('refreshTitle');
+
+    if (footerLinkWeb) footerLinkWeb.title = tr.t('footerLinkWeb');
+    if (footerLinkX) footerLinkX.title = tr.t('footerLinkX');
+    if (footerLinkGithub) footerLinkGithub.title = tr.t('footerLinkGithub');
+    if (footerLinkIssues) footerLinkIssues.title = tr.t('footerLinkIssues');
 
     renderStatusBar();
     renderTrafficCacheRow();
+    renderVersionCard();
   }
 
   function renderTrafficCacheRow() {
@@ -68,7 +150,7 @@
     const tr = getTranslator();
     if (!lastTrafficStats || !lastTrafficStats.tweetCount) {
       trafficCacheMeta.textContent = tr.t('trafficCacheEmpty');
-      trafficClearBtn.disabled = !lastStats || !lastTrafficStats || !lastTrafficStats.tweetCount;
+      trafficClearBtn.disabled = true;
       return;
     }
     trafficCacheMeta.textContent = tr.t('trafficCacheSummary', {
@@ -77,6 +159,131 @@
       size: lastTrafficStats.estimatedSize || '0 B'
     });
     trafficClearBtn.disabled = false;
+  }
+
+  function renderVersionCard() {
+    const tr = getTranslator();
+    if (!updateCard || !verLatest || !updateStatusText) return;
+
+    if (checkingUpdate) {
+      updateCard.setAttribute('data-status', 'checking');
+      updateStatusText.textContent = tr.t('verChecking');
+      if (checkUpdateBtn) checkUpdateBtn.disabled = true;
+      return;
+    }
+
+    if (checkUpdateBtn) checkUpdateBtn.disabled = false;
+
+    if (!lastUpdateResult) {
+      updateCard.setAttribute('data-status', 'idle');
+      verLatest.textContent = '—';
+      updateStatusText.textContent = tr.t('verChecking');
+      if (updateCheckedAge) updateCheckedAge.textContent = '';
+      if (downloadUpdateLink) downloadUpdateLink.hidden = true;
+      if (headerUpdatePill) headerUpdatePill.hidden = true;
+      if (tabAboutDot) tabAboutDot.hidden = true;
+      return;
+    }
+
+    const latest = lastUpdateResult.latestVersion;
+    verLatest.textContent = latest ? `v${latest}` : '—';
+
+    if (updateCheckedAge) {
+      if (typeof lastUpdateResult.checkedAt === 'number' && versionCheck) {
+        const ageLabel = versionCheck.formatRelativeAge(Date.now() - lastUpdateResult.checkedAt, tr.lang);
+        updateCheckedAge.textContent = ageLabel
+          ? tr.t('verCheckedAgo', { time: ageLabel })
+          : tr.t('verCheckedJustNow');
+      } else {
+        updateCheckedAge.textContent = '';
+      }
+    }
+
+    if (lastUpdateResult.hasUpdate && latest) {
+      updateCard.setAttribute('data-status', 'available');
+      updateStatusText.textContent = tr.t('verAvailable', { latest });
+      if (downloadUpdateLink) {
+        downloadUpdateLink.href = lastUpdateResult.releaseUrl || (LINKS && LINKS.releases) || 'https://github.com/016/x-plus/releases';
+        downloadUpdateLink.textContent = tr.t('verDownloadBtn', { latest });
+        downloadUpdateLink.hidden = false;
+      }
+      if (headerUpdatePill) {
+        headerUpdatePill.hidden = false;
+        headerUpdatePill.title = tr.t('updateBadgeTitle', { latest });
+      }
+      if (tabAboutDot) tabAboutDot.hidden = false;
+      return;
+    }
+
+    if (headerUpdatePill) headerUpdatePill.hidden = true;
+    if (tabAboutDot) tabAboutDot.hidden = true;
+    if (downloadUpdateLink) downloadUpdateLink.hidden = true;
+
+    if (lastUpdateResult.ok) {
+      updateCard.setAttribute('data-status', 'latest');
+      updateStatusText.textContent = tr.t('verUpToDate');
+    } else {
+      updateCard.setAttribute('data-status', 'error');
+      updateStatusText.textContent = tr.t('verCheckFailed');
+    }
+  }
+
+  function readVersionCache() {
+    return new Promise((resolve) => {
+      if (!chrome.storage || !chrome.storage.local || !VERSION_CACHE_KEY) {
+        resolve(null);
+        return;
+      }
+      chrome.storage.local.get({ [VERSION_CACHE_KEY]: null }, (res) => {
+        if (chrome.runtime && chrome.runtime.lastError) {
+          resolve(null);
+          return;
+        }
+        resolve(res ? res[VERSION_CACHE_KEY] : null);
+      });
+    });
+  }
+
+  function writeVersionCache(record) {
+    return new Promise((resolve) => {
+      if (!chrome.storage || !chrome.storage.local || !VERSION_CACHE_KEY) {
+        resolve();
+        return;
+      }
+      chrome.storage.local.set({ [VERSION_CACHE_KEY]: record }, () => resolve());
+    });
+  }
+
+  async function runVersionCheck(force = false) {
+    if (!versionCheck || checkingUpdate) return;
+    checkingUpdate = true;
+    renderVersionCard();
+
+    try {
+      lastUpdateResult = await versionCheck.checkForUpdates({
+        currentVersion: VERSION,
+        force,
+        storageGet: readVersionCache,
+        storageSet: writeVersionCache,
+        urls: LINKS
+          ? {
+              releaseApi: LINKS.releaseApi,
+              rawManifest: LINKS.rawManifest,
+              releasesPage: LINKS.releases
+            }
+          : undefined
+      });
+    } catch (_) {
+      lastUpdateResult = {
+        ok: false,
+        currentVersion: VERSION,
+        latestVersion: null,
+        hasUpdate: false
+      };
+    } finally {
+      checkingUpdate = false;
+      renderVersionCard();
+    }
   }
 
   function syncControls() {
@@ -90,9 +297,9 @@
       }
     });
 
-    if (settingsContainer) {
-      settingsContainer.classList.toggle('is-paused', !config.enabled);
-    }
+    pauseableEls.forEach((el) => {
+      el.classList.toggle('is-paused', !config.enabled);
+    });
 
     depRows.forEach((row) => {
       const depKey = row.getAttribute('data-dep');
@@ -110,13 +317,16 @@
     if (!lastStats) {
       statusBar.setAttribute('data-state', 'inactive');
       statusLabel.textContent = tr.t('statusInactive');
-      statusMetrics.textContent = lastRpcError
-        ? tr.t('statusBridgeError', { error: lastRpcError })
-        : '';
+      statusMetrics.textContent =
+        statusFlashText ||
+        (lastRpcError ? tr.t('statusBridgeError', { error: lastRpcError }) : '');
       if (copyLogBtn) copyLogBtn.hidden = true;
       if (refreshBtn) refreshBtn.hidden = true;
+      if (diagCopyBtn) diagCopyBtn.disabled = true;
+      if (diagRefreshBtn) diagRefreshBtn.disabled = true;
       if (exportCsvBtn) exportCsvBtn.disabled = true;
       if (exportJsonBtn) exportJsonBtn.disabled = true;
+      if (exportSummary) exportSummary.textContent = tr.t('exportSummaryEmpty');
       return;
     }
 
@@ -128,15 +338,25 @@
       statusLabel.textContent = tr.t('statusActive');
     }
 
-    statusMetrics.textContent = copyFeedbackText || tr.t('statusMetrics', {
-      tweets: lastStats.tweetCount || 0,
-      users: lastStats.userCount || 0
-    });
+    const tweetCount = lastStats.tweetCount || 0;
+    const userCount = lastStats.userCount || 0;
+    statusMetrics.textContent =
+      statusFlashText ||
+      tr.t('statusMetrics', { tweets: tweetCount, users: userCount });
+
     if (copyLogBtn) copyLogBtn.hidden = false;
     if (refreshBtn) refreshBtn.hidden = false;
-    const canExport = Boolean(lastStats.tweetCount > 0);
+    if (diagCopyBtn) diagCopyBtn.disabled = false;
+    if (diagRefreshBtn) diagRefreshBtn.disabled = false;
+
+    const canExport = tweetCount > 0;
     if (exportCsvBtn) exportCsvBtn.disabled = !canExport;
     if (exportJsonBtn) exportJsonBtn.disabled = !canExport;
+    if (exportSummary) {
+      exportSummary.textContent = canExport
+        ? tr.t('exportSummaryReady', { count: tweetCount })
+        : tr.t('exportSummaryEmpty');
+    }
   }
 
   function persistConfig(next) {
@@ -228,25 +448,28 @@
 
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
+      const tr = getTranslator();
       persistConfig({ ...DEFAULT_CONFIG, language: config.language });
+      flashStatusMessage(tr.t('resetDone'), true);
+    });
+  }
+
+  if (checkUpdateBtn) {
+    checkUpdateBtn.addEventListener('click', () => {
+      runVersionCheck(true);
     });
   }
 
   function flashStatusMessage(text, isSuccess = true) {
-    if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
-    copyFeedbackText = text;
+    if (statusFlashTimer) clearTimeout(statusFlashTimer);
+    statusFlashText = text;
     if (copyLogBtn) copyLogBtn.classList.toggle('is-success', isSuccess);
     renderStatusBar();
-    copyFeedbackTimer = setTimeout(() => {
-      copyFeedbackText = '';
+    statusFlashTimer = setTimeout(() => {
+      statusFlashText = '';
       if (copyLogBtn) copyLogBtn.classList.remove('is-success');
       renderStatusBar();
-    }, 1800);
-  }
-
-  function flashCopyFeedback(ok) {
-    const tr = getTranslator();
-    flashStatusMessage(ok ? tr.t('copyLogSuccess') : tr.t('copyLogFailed'), ok);
+    }, 2000);
   }
 
   function triggerBlobDownload(content, filename, mimeType) {
@@ -324,40 +547,76 @@
     }
   }
 
-  if (copyLogBtn) {
-    copyLogBtn.addEventListener('click', () => {
-      if (typeof activeTabId !== 'number') return;
+  function copyDiagnosticReport() {
+    return new Promise((resolve) => {
+      if (typeof activeTabId !== 'number' || !lastStats) {
+        resolve(false);
+        return;
+      }
       chrome.tabs.sendMessage(
         activeTabId,
         { type: 'xplus:export-report', payload: { format: 'markdown' } },
         async (resp) => {
           if (chrome.runtime && chrome.runtime.lastError) {
-            flashCopyFeedback(false);
+            resolve(false);
             return;
           }
           const content = resp && resp.ok && resp.data && resp.data.content;
           if (!content) {
-            flashCopyFeedback(false);
+            resolve(false);
             return;
           }
           const ok = await writeClipboard(content);
-          flashCopyFeedback(ok);
+          resolve(ok);
         }
       );
     });
   }
 
-  if (refreshBtn) {
-    refreshBtn.addEventListener('click', () => {
-      if (typeof activeTabId === 'number') {
-        queryActiveTab('xplus:refresh');
+  async function handleCopyReportClick() {
+    const tr = getTranslator();
+    const ok = await copyDiagnosticReport();
+    flashStatusMessage(ok ? tr.t('copyLogSuccess') : tr.t('copyLogFailed'), ok);
+  }
+
+  if (copyLogBtn) copyLogBtn.addEventListener('click', handleCopyReportClick);
+  if (diagCopyBtn) diagCopyBtn.addEventListener('click', handleCopyReportClick);
+
+  function handleRefreshClick() {
+    if (typeof activeTabId === 'number') {
+      queryActiveTab('xplus:refresh');
+    }
+  }
+
+  if (refreshBtn) refreshBtn.addEventListener('click', handleRefreshClick);
+  if (diagRefreshBtn) diagRefreshBtn.addEventListener('click', handleRefreshClick);
+
+  function openExternalUrl(url) {
+    if (chrome.tabs && typeof chrome.tabs.create === 'function') {
+      chrome.tabs.create({ url });
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  if (issueWithLogBtn) {
+    issueWithLogBtn.addEventListener('click', async () => {
+      const tr = getTranslator();
+      const issueUrl = (LINKS && LINKS.issues) || 'https://github.com/016/x-plus/issues';
+      const copied = await copyDiagnosticReport();
+      if (copied) {
+        flashStatusMessage(tr.t('issueCopiedOpening'), true);
       }
+      setTimeout(() => openExternalUrl(issueUrl), copied ? 260 : 0);
     });
   }
 
+  // Boot sequence
+  setActiveUiTab(currentUiTab);
   chrome.storage.sync.get({ [STORAGE_KEY]: DEFAULT_CONFIG }, (res) => {
     config = sanitizeConfig(res ? res[STORAGE_KEY] : DEFAULT_CONFIG);
     syncControls();
     queryActiveTab('xplus:get-stats');
+    runVersionCheck(false);
   });
 })();
