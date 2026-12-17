@@ -1,9 +1,9 @@
 {
   "extName": {
-    "message": "XPlus — X 开源数据增强底座"
+    "message": "XPlus — 你的 X 全能增强助手"
   },
   "extDescription": {
-    "message": "零额外请求的 X 数据增强底座：恢复时间线曝光量、书签收藏数、互动率、发帖客户端与编辑/敏感标记。"
+    "message": "装这一个就够了：零额外 X 请求，还原曝光/收藏等隐藏数据，拓展互动率/干货破圈/本地流量趋势，支持一键复制 Markdown、无损下载与广告降噪。"
   },
   "actionTitle": {
     "message": "XPlus 设置"

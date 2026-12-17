@@ -19,7 +19,7 @@
             <span data-i18n="updateBadgeNew">Update</span>
           </button>
         </div>
-        <p data-i18n="subtitle">Open Enhancement Hub for X</p>
+        <p data-i18n="subtitle">All-in-One Companion for X</p>
       </div>
     </div>
     <div class="header-actions">
@@ -35,7 +35,7 @@
     <div class="status-left">
       <span class="status-dot" id="status-dot"></span>
       <div class="status-copy">
-        <div class="status-label" id="status-label">Open or refresh x.com tab</div>
+        <div class="status-label" id="status-label">Open or refresh an x.com tab</div>
         <div class="status-metrics" id="status-metrics"></div>
       </div>
     </div>
@@ -66,7 +66,7 @@
         <circle cx="15" cy="12" r="2" fill="currentColor"></circle>
         <circle cx="11" cy="18" r="2" fill="currentColor"></circle>
       </svg>
-      <span data-i18n="tabExperience">Display</span>
+      <span data-i18n="tabExperience">Enhance</span>
     </button>
     <button id="tab-data" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-data" data-tab="data" tabindex="-1">
       <svg class="tab-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -94,7 +94,7 @@
         <label class="row">
           <div class="row-copy">
             <span class="row-title" data-i18n="showViews">Restore View Counts</span>
-            <span class="row-desc" data-i18n="showViewsDesc">Show timeline views &amp; click for analytics</span>
+            <span class="row-desc" data-i18n="showViewsDesc">Show timeline views &amp; detail-page stats; click for analytics</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showViews">
@@ -115,8 +115,8 @@
 
         <label class="row row-sub" data-dep="showViews">
           <div class="row-copy">
-            <span class="row-title" data-i18n="showEngagementRate">Inline Engagement Rate (ER%)</span>
-            <span class="row-desc" data-i18n="showEngagementRateDesc">Always available on Views hover tooltip</span>
+            <span class="row-title" data-i18n="showEngagementRate">Show Engagement Rate (ER%)</span>
+            <span class="row-desc" data-i18n="showEngagementRateDesc">Always visible in Views tooltip; toggle to show inline</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showEngagementRate">
@@ -129,7 +129,7 @@
         <label class="row">
           <div class="row-copy">
             <span class="row-title" data-i18n="showBookmarks">Show Bookmark Counts</span>
-            <span class="row-desc" data-i18n="showBookmarksDesc">Inline count beside native bookmark button</span>
+            <span class="row-desc" data-i18n="showBookmarksDesc">Display count beside Bookmark with instant +1 / -1</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showBookmarks">
@@ -140,7 +140,7 @@
         <label class="row row-sub" data-dep="showBookmarks">
           <div class="row-copy">
             <span class="row-title" data-i18n="hideZeroBookmarks">Hide Zero Bookmarks</span>
-            <span class="row-desc" data-i18n="hideZeroBookmarksDesc">Match X native behavior when count is 0</span>
+            <span class="row-desc" data-i18n="hideZeroBookmarksDesc">Keep clean like native counters when count is 0</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="hideZeroBookmarks">
@@ -150,12 +150,12 @@
       </section>
 
       <section class="group">
-        <h2 class="group-title" data-i18n="sectionSignals">Signals &amp; Analysis</h2>
+        <h2 class="group-title" data-i18n="sectionSignals">Signals &amp; Breakdown</h2>
 
         <label class="row">
           <div class="row-copy">
             <span class="row-title" data-i18n="showSignals">High-Save &amp; Breakout Signals</span>
-            <span class="row-desc" data-i18n="showSignalsDesc">Highlight BM/Like ≥ 30% &amp; Views/Followers ≥ 5x</span>
+            <span class="row-desc" data-i18n="showSignalsDesc">Highlight Bookmark/Like ≥ 30% &amp; Views/Followers ≥ 5x</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showSignals">
@@ -165,8 +165,8 @@
 
         <label class="row">
           <div class="row-copy">
-            <span class="row-title" data-i18n="showQuoteSplit">Quote vs Repost Split</span>
-            <span class="row-desc" data-i18n="showQuoteSplitDesc">Show quote count beside repost &amp; split tooltip</span>
+            <span class="row-title" data-i18n="showQuoteSplit">Quote vs Repost Breakdown</span>
+            <span class="row-desc" data-i18n="showQuoteSplitDesc">Show quote count beside Repost &amp; split details on hover</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showQuoteSplit">
@@ -179,12 +179,12 @@
     <!-- TAB 2: Display, Author Meta, Workflow & Declutter -->
     <div id="panel-experience" class="tab-panel" role="tabpanel" aria-labelledby="tab-experience" data-panel="experience" data-pauseable="1" hidden>
       <section class="group">
-        <h2 class="group-title" data-i18n="sectionMeta">Author &amp; Post Meta</h2>
+        <h2 class="group-title" data-i18n="sectionMeta">Author &amp; Post Info</h2>
 
         <label class="row">
           <div class="row-copy">
-            <span class="row-title" data-i18n="showAuthorBadge">Author Followers &amp; New-Account Tag</span>
-            <span class="row-desc" data-i18n="showAuthorBadgeDesc">Show follower tier &amp; highlight accounts &lt; 180d old</span>
+            <span class="row-title" data-i18n="showAuthorBadge">Author Followers &amp; New Accounts</span>
+            <span class="row-desc" data-i18n="showAuthorBadgeDesc">Show follower tier &amp; highlight accounts under 180 days old</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showAuthorBadge">
@@ -194,8 +194,8 @@
 
         <label class="row">
           <div class="row-copy">
-            <span class="row-title" data-i18n="showExactTime">Show Exact Timestamp</span>
-            <span class="row-desc" data-i18n="showExactTimeDesc">Display exact post time (MM-DD HH:mm)</span>
+            <span class="row-title" data-i18n="showExactTime">Exact Post Timestamp</span>
+            <span class="row-desc" data-i18n="showExactTimeDesc">Show exact local time (MM-DD HH:mm)</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showExactTime">
@@ -205,8 +205,8 @@
 
         <label class="row row-sub" data-dep="showExactTime">
           <div class="row-copy">
-            <span class="row-title" data-i18n="replaceRelativeTime">Replace Native Relative Time</span>
-            <span class="row-desc" data-i18n="replaceRelativeTimeDesc">Hide X relative time to avoid duplicate timestamps</span>
+            <span class="row-title" data-i18n="replaceRelativeTime">Replace Relative Time</span>
+            <span class="row-desc" data-i18n="replaceRelativeTimeDesc">Hide X relative time to avoid showing two timestamps</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="replaceRelativeTime">
@@ -216,8 +216,8 @@
 
         <label class="row">
           <div class="row-copy">
-            <span class="row-title" data-i18n="showSource">Show Client Source</span>
-            <span class="row-desc" data-i18n="showSourceDesc">Display posting client when provided by X</span>
+            <span class="row-title" data-i18n="showSource">Posting Client Source</span>
+            <span class="row-desc" data-i18n="showSourceDesc">Show the publishing app when provided by X</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showSource">
@@ -227,8 +227,8 @@
 
         <label class="row">
           <div class="row-copy">
-            <span class="row-title" data-i18n="showFlags">Show Edit &amp; Sensitive Flags</span>
-            <span class="row-desc" data-i18n="showFlagsDesc">Mark edited posts and sensitive flag warnings</span>
+            <span class="row-title" data-i18n="showFlags">Edit &amp; Sensitive Content Flags</span>
+            <span class="row-desc" data-i18n="showFlagsDesc">Mark edited posts and sensitive content warnings</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showFlags">
@@ -243,7 +243,7 @@
         <label class="row">
           <div class="row-copy">
             <span class="row-title" data-i18n="showCopyMarkdown">One-Click Copy Markdown</span>
-            <span class="row-desc" data-i18n="showCopyMarkdownDesc">Copy full note text, metrics &amp; orig media links</span>
+            <span class="row-desc" data-i18n="showCopyMarkdownDesc">Copy full post text, metrics, quote &amp; original media links</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showCopyMarkdown">
@@ -254,7 +254,7 @@
         <label class="row">
           <div class="row-copy">
             <span class="row-title" data-i18n="showMediaDownload">Lossless Media Download</span>
-            <span class="row-desc" data-i18n="showMediaDownloadDesc">Download orig photos &amp; HD MP4 (zero extra perms)</span>
+            <span class="row-desc" data-i18n="showMediaDownloadDesc">Save original-resolution photos &amp; HD MP4 videos</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="showMediaDownload">
@@ -267,7 +267,7 @@
         <label class="row">
           <div class="row-copy">
             <span class="row-title" data-i18n="collapseAds">Soft-Collapse Promoted Ads</span>
-            <span class="row-desc" data-i18n="collapseAdsDesc">Collapse Ad cards into a slim bar (click to expand)</span>
+            <span class="row-desc" data-i18n="collapseAdsDesc">Fold Ad cards into a slim bar (click to expand anytime)</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="collapseAds">
@@ -277,8 +277,8 @@
 
         <label class="row">
           <div class="row-copy">
-            <span class="row-title" data-i18n="hideGrokButton">Hide Action-Bar Grok Icon</span>
-            <span class="row-desc" data-i18n="hideGrokButtonDesc">Free up horizontal space beside Bookmark &amp; Share</span>
+            <span class="row-title" data-i18n="hideGrokButton">Hide Grok Buttons</span>
+            <span class="row-desc" data-i18n="hideGrokButtonDesc">Hide Grok icons in post headers and action bars</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="hideGrokButton">
@@ -291,12 +291,12 @@
     <!-- TAB 3: Local Traffic Monitor, Export & Diagnostics -->
     <div id="panel-data" class="tab-panel" role="tabpanel" aria-labelledby="tab-data" data-panel="data" hidden>
       <section class="group" data-pauseable="1">
-        <h2 class="group-title" data-i18n="sectionTraffic">Local Traffic Monitor</h2>
+        <h2 class="group-title" data-i18n="sectionTraffic">Local Growth Monitor</h2>
 
         <label class="row">
           <div class="row-copy">
             <span class="row-title" data-i18n="enableTrafficMonitor">Track Post Growth Locally</span>
-            <span class="row-desc" data-i18n="enableTrafficMonitorDesc">Record Views, Likes, Bookmarks &amp; Reposts in IndexedDB</span>
+            <span class="row-desc" data-i18n="enableTrafficMonitorDesc">Locally record Views, Likes, Bookmarks &amp; Reposts deltas</span>
           </div>
           <span class="switch">
             <input type="checkbox" data-k="enableTrafficMonitor">
@@ -327,7 +327,7 @@
       <section class="group">
         <div class="group-head">
           <h2 class="group-title" data-i18n="sectionExport">Session Export</h2>
-          <span class="group-meta" id="export-summary">Scroll x.com to capture posts</span>
+          <span class="group-meta" id="export-summary">Browse x.com to capture posts</span>
         </div>
 
         <div class="export-grid">
@@ -344,7 +344,7 @@
 
       <section class="group">
         <h2 class="group-title" data-i18n="sectionDiagnostics">Diagnostics</h2>
-        <p class="panel-note" data-i18n="diagDesc">Copy visible field coverage &amp; logs (Markdown) for troubleshooting</p>
+        <p class="panel-note" data-i18n="diagDesc">Copy visible field coverage &amp; recent logs in Markdown for bug reports</p>
         <div class="btn-row">
           <button id="diag-copy-btn" class="pill-btn pill-btn-primary" type="button" data-i18n="diagCopyBtn" disabled>Copy Report</button>
           <button id="diag-refresh-btn" class="pill-btn" type="button" data-i18n="diagRefreshBtn" disabled>Rescan Page</button>
@@ -404,7 +404,7 @@
             </span>
             <span class="link-card-copy">
               <span class="link-card-title" data-i18n="linkXTitle">X (@DPIT_HQ)</span>
-              <span class="link-card-desc" data-i18n="linkXDesc">News &amp; releases</span>
+              <span class="link-card-desc" data-i18n="linkXDesc">Updates &amp; tips</span>
             </span>
           </a>
 
@@ -442,8 +442,8 @@
       </section>
 
       <section class="group">
-        <h2 class="group-title" data-i18n="sectionMaintenance">Privacy &amp; Maintenance</h2>
-        <p class="panel-note" data-i18n="privacySummary">Zero extra API calls · Only storage permission · Open-source MIT</p>
+        <h2 class="group-title" data-i18n="sectionMaintenance">Privacy &amp; Reset</h2>
+        <p class="panel-note" data-i18n="privacySummary">Zero extra X API calls · Only storage permission · Open-source MIT</p>
         <div class="maintenance-row">
           <button id="reset-btn" class="reset-btn" type="button" data-i18n="resetBtn">Reset Defaults</button>
         </div>
@@ -478,7 +478,7 @@
         </svg>
       </a>
     </div>
-    <span class="footer-note" data-i18n="footerBadge">Zero API · MIT</span>
+    <a class="footer-note" href="https://x.com/DPIT_HQ" target="_blank" rel="noopener noreferrer" data-i18n="footerBadge">All-in-One X · @DPIT_HQ</a>
   </footer>
 
   <script src="../shared/constants.js"></script>

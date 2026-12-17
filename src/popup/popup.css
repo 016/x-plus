@@ -861,4 +861,11 @@ body {
   font-size: 11px;
   color: var(--muted);
   letter-spacing: 0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+
+.footer-note:hover {
+  color: var(--accent);
 }
