@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '0.4.0';
+  const VERSION = '0.4.1';
   const STORAGE_KEY = 'xplus_config_v1';
   const CONFIG_ATTR = 'data-xplus-cfg';
   const CONFIG_EVENT = 'xplus:config-sync';

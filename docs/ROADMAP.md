@@ -31,11 +31,18 @@ XPlus follows a **zero-extra-API, modular foundation** philosophy: keep the core
 
 ---
 
-## v0.4.0 — Client-Side Local Traffic Delta Monitor (Current)
+## v0.4.0 — Client-Side Local Traffic Delta Monitor (Shipped)
 
 - [x] **Passive IndexedDB Snapshot Store (`xplus_traffic_v1`)**: Subscribes to `tweet:ingested` and persists compact 5-tuple `[t, views, likes, bookmarks, reposts]` snapshots with smart debounce, 96-point thinning, 6 retention tiers (`24h / 48h / 72h / 7d / 14d / 28d`), and 3-tier stale-first eviction protecting active posts under the 20,000-record cap.
 - [x] **Action-Bar `+N` Micro-Deltas & SVG Trend Popover**: Displays compact `+N` growth indicators beside Repost, Like, Views & Bookmark counters (isolated against accidental clicks) and opens a 3-theme floating popover with 4-metric KPI cards, pure SVG Views sparkline, and snapshot history table.
 - [x] **Popup Cache Controls**: Live local snapshot stats (tracked posts, sample count & estimated size) plus one-click Clear Cache button.
+
+---
+
+## v0.4.1 — Focal Detail Page Full Mounting & SPA Pipeline Hardening (Current)
+
+- [x] **Full Focal `/status/:id` Module Support**: Mounts `+ΔViews`, `ER%`, High-Save / Breakout signals, and Edit/Sensitive flags cleanly in the focal metadata strip, enables quote split `(N)` and 4-metric traffic deltas on focal action bars, deduplicates native bookmark counts, moves Markdown Copy & Media Download after Share, adapts 2-line focal `@handle` author badges, and hides focal-header Grok icons.
+- [x] **Extractor, Live Redux & SPA Route Hardening**: Reverse-stack DFS ensures `TweetDetail` `entries[0]` parses before replies, skips React `$$typeof` / `children` / `pendingProps` nodes, raises network traversal budget to 150k, adds ref-diffed `reduxStore.subscribe()` + `history.pushState`/`popstate` route watchers, hardens focal quoted-tweet isolation, and adds virtual-scroll `data-xplus-tid` anti-stale guards.
 
 ---
 

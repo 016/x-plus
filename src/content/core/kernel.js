@@ -42,7 +42,7 @@
       : null;
     const extractor = extractorMod.createExtractor(store, events);
     const sniffer = snifferMod.createSniffer((payload, source) => {
-      const budget = source === 'redux' ? 90000 : source === 'fiber' ? 3500 : 45000;
+      const budget = source === 'redux' ? 120000 : source === 'fiber' ? 6000 : 150000;
       const hits = extractor.ingestPayload(payload, { maxBudget: budget, source });
       if (hits.tweets > 0 || hits.users > 0) {
         logger.debug('ingest', `${source} payload ingested`, hits);
@@ -59,6 +59,82 @@
     let started = false;
     let booted = false;
     let lastReduxScanAt = 0;
+    let lastHref = typeof window !== 'undefined' && window.location ? window.location.href : '';
+    let routeTimers = [];
+    let routeCleanup = null;
+
+    function clearRouteTimers() {
+      for (const id of routeTimers) clearTimeout(id);
+      routeTimers = [];
+    }
+
+    function handleRouteChange() {
+      if (typeof window === 'undefined' || !window.location) return;
+      const nextHref = window.location.href;
+      if (nextHref === lastHref) return;
+      lastHref = nextHref;
+      lastReduxScanAt = 0;
+      logger.debug('route', 'SPA route changed', { path: window.location.pathname });
+      clearRouteTimers();
+      sniffer.scanReduxStore({ force: true });
+      scheduleRender();
+      routeTimers.push(
+        setTimeout(() => {
+          sniffer.scanReduxStore();
+          scheduleRender();
+        }, 150),
+        setTimeout(() => {
+          sniffer.scanReduxStore();
+          scheduleRender();
+        }, 450)
+      );
+    }
+
+    function installRouteWatcher() {
+      if (routeCleanup || typeof window === 'undefined') return;
+      lastHref = window.location ? window.location.href : '';
+
+      const origPush = window.history && typeof window.history.pushState === 'function'
+        ? window.history.pushState
+        : null;
+      const origReplace = window.history && typeof window.history.replaceState === 'function'
+        ? window.history.replaceState
+        : null;
+
+      if (origPush && !origPush.__xplusWrapped) {
+        const wrappedPush = function xplusPushState(...args) {
+          const ret = origPush.apply(this, args);
+          handleRouteChange();
+          return ret;
+        };
+        wrappedPush.__xplusWrapped = true;
+        window.history.pushState = wrappedPush;
+      }
+
+      if (origReplace && !origReplace.__xplusWrapped) {
+        const wrappedReplace = function xplusReplaceState(...args) {
+          const ret = origReplace.apply(this, args);
+          handleRouteChange();
+          return ret;
+        };
+        wrappedReplace.__xplusWrapped = true;
+        window.history.replaceState = wrappedReplace;
+      }
+
+      const onPopState = () => handleRouteChange();
+      window.addEventListener('popstate', onPopState);
+
+      routeCleanup = () => {
+        window.removeEventListener('popstate', onPopState);
+        if (origPush && window.history && window.history.pushState && window.history.pushState.__xplusWrapped) {
+          window.history.pushState = origPush;
+        }
+        if (origReplace && window.history && window.history.replaceState && window.history.replaceState.__xplusWrapped) {
+          window.history.replaceState = origReplace;
+        }
+        clearRouteTimers();
+      };
+    }
 
     if (trafficDB) {
       events.on('tweet:ingested', ({ tweet }) => {
@@ -119,6 +195,53 @@
       return Array.from(modules.values()).sort((a, b) => a.order - b.order);
     }
 
+    function resetArticleInjections(article) {
+      if (!article || typeof article.querySelectorAll !== 'function') return;
+      article.querySelectorAll('[data-xplus]').forEach((el) => {
+        if (el.__xplusTimer) clearTimeout(el.__xplusTimer);
+        el.remove();
+      });
+      article.querySelectorAll('[data-xplus-time-hidden="1"]').forEach((el) => {
+        el.style.display = '';
+        el.removeAttribute('data-xplus-time-hidden');
+      });
+      article.querySelectorAll('[data-xplus-ad-hidden="1"]').forEach((el) => {
+        el.style.display = '';
+        el.removeAttribute('data-xplus-ad-hidden');
+      });
+      article.removeAttribute('data-xplus-ad-expanded');
+      article.querySelectorAll('[data-xplus-grok-hidden="1"]').forEach((el) => {
+        el.style.display = '';
+        el.removeAttribute('data-xplus-grok-hidden');
+      });
+      article.querySelectorAll('[data-xplus-bar-tuned="1"]').forEach((el) => {
+        el.style.justifyContent = '';
+        el.style.columnGap = '';
+        el.removeAttribute('data-xplus-bar-tuned');
+      });
+      article.querySelectorAll('[data-xplus-flex-tuned="1"]').forEach((el) => {
+        el.style.flex = '';
+        el.removeAttribute('data-xplus-flex-tuned');
+      });
+      article.querySelectorAll('[data-xplus-focal-row="1"]').forEach((el) => {
+        el.style.flexWrap = '';
+        el.style.rowGap = '';
+        el.removeAttribute('data-xplus-focal-row');
+      });
+      article.querySelectorAll('[data-xplus-handle-row="1"]').forEach((el) => {
+        el.style.display = '';
+        el.style.flexDirection = '';
+        el.style.alignItems = '';
+        el.style.flexWrap = '';
+        el.removeAttribute('data-xplus-handle-row');
+      });
+      article
+        .querySelectorAll('[data-testid="bookmark"], [data-testid="removeBookmark"]')
+        .forEach((btn) => {
+          btn.style.marginRight = '';
+        });
+    }
+
     function clearAllInjected() {
       if (typeof document === 'undefined') return;
       for (const mod of modules.values()) {
@@ -129,6 +252,14 @@
         }
       }
       document.querySelectorAll('[data-xplus]').forEach((el) => el.remove());
+      document.querySelectorAll('[data-xplus-article-tid]').forEach((el) => {
+        el.removeAttribute('data-xplus-article-tid');
+      });
+      document.querySelectorAll('[data-xplus-focal-row="1"]').forEach((el) => {
+        el.style.flexWrap = '';
+        el.style.rowGap = '';
+        el.removeAttribute('data-xplus-focal-row');
+      });
       document
         .querySelectorAll('[data-testid="bookmark"], [data-testid="removeBookmark"]')
         .forEach((btn) => {
@@ -153,6 +284,13 @@
 
       for (const article of articles) {
         const meta = dom.getTweetMeta(article);
+        const prevArticleTid = article.getAttribute('data-xplus-article-tid');
+        const nextArticleTid = meta ? meta.tweetId : '__ad__';
+        if (prevArticleTid && prevArticleTid !== nextArticleTid) {
+          resetArticleInjections(article);
+        }
+        article.setAttribute('data-xplus-article-tid', nextArticleTid);
+
         if (!meta) {
           if (dom.isAdArticle(article)) {
             const adSlots = dom.findActionSlots(article);
@@ -213,6 +351,9 @@
 
         const baseColor = dom.getMutedColor(slots.replyBtn);
         const isFocalDetail = dom.isFocalDetailTweet(article, meta, slots);
+        const focalMeta = isFocalDetail && typeof dom.findFocalMetaRow === 'function'
+          ? dom.findFocalMetaRow(article, meta, slots)
+          : null;
         const isAd = Boolean((rec && rec.isPromoted) || dom.isAdArticle(article));
 
         const ctx = {
@@ -225,6 +366,7 @@
           theme,
           isAd,
           isFocalDetail,
+          focalMeta,
           config,
           store,
           trafficDB,
@@ -286,7 +428,7 @@
           if (msg.type === 'get-stats') {
             data = getStatus();
           } else if (msg.type === 'refresh') {
-            sniffer.scanReduxStore();
+            sniffer.scanReduxStore({ force: true });
             clearAllInjected();
             renderTimeline();
             data = getStatus();
@@ -691,14 +833,18 @@
 
       const mountObserver = () => {
         syncConfigFromDOM();
-        sniffer.scanReduxStore();
+        installRouteWatcher();
+        sniffer.scanReduxStore({ force: true });
         const rendered = renderTimeline();
         logger.info('kernel', 'Booted observer', { modules: Array.from(modules.keys()), rendered });
         if (trafficDB) {
           trafficDB.scheduleMaintenance(() => config.trafficRetentionHours);
         }
         if (typeof MutationObserver === 'function' && document.documentElement) {
-          observer = new MutationObserver(() => scheduleRender());
+          observer = new MutationObserver(() => {
+            handleRouteChange();
+            scheduleRender();
+          });
           observer.observe(document.documentElement, { childList: true, subtree: true });
         }
       };
@@ -714,6 +860,13 @@
       if (observer) {
         observer.disconnect();
         observer = null;
+      }
+      if (routeCleanup) {
+        routeCleanup();
+        routeCleanup = null;
+      }
+      if (typeof sniffer.disconnect === 'function') {
+        sniffer.disconnect();
       }
       clearAllInjected();
       events.clear();
@@ -781,7 +934,7 @@
         disableConsole: () => logger.setVerbose(false)
       },
       refresh: () => {
-        sniffer.scanReduxStore();
+        sniffer.scanReduxStore({ force: true });
         clearAllInjected();
         return renderTimeline();
       },

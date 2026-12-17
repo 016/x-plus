@@ -3,6 +3,7 @@
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const STATUS_HREF_RE = /\/([A-Za-z0-9_]+)\/status\/(\d+)/;
+  const STATUS_SUBROUTE_RE = /\/status\/\d+\/(?:photo|video|analytics|quotes|retweets|likes|hidden|history)(?:\/|$|\?)/i;
   const AD_LABELS = new Set(['ad', 'promoted', '广告', '推广', '廣告', '推廣']);
 
   const compactFmt = new Intl.NumberFormat('en-US', {
@@ -56,7 +57,8 @@
   function isInsideEmbeddedContainer(el, article) {
     let curr = el ? el.parentElement : null;
     while (curr && curr !== article) {
-      if (curr.getAttribute('role') === 'link' && curr.hasAttribute('tabindex')) {
+      const tag = curr.tagName ? curr.tagName.toUpperCase() : '';
+      if (tag !== 'A' && curr.getAttribute('role') === 'link') {
         return true;
       }
       const tid = curr.getAttribute('data-testid');
@@ -64,7 +66,8 @@
         tid === 'card.wrapper' ||
         tid === 'placementTracking' ||
         tid === 'quoteTweet' ||
-        tid === 'tweetText'
+        tid === 'tweetText' ||
+        tid === 'tweetPhoto'
       ) {
         return true;
       }
@@ -107,37 +110,58 @@
 
   /**
    * Extract canonical handle, tweetId, and timestamp anchor for the outer tweet article.
+   * Prioritizes canonical <time> permalinks and focal URL tweet IDs on /status/:id pages,
+   * while skipping embedded Quote Tweets and sub-route links (/photo/, /analytics, /quotes).
    * @param {Element} article
    */
   function getTweetMeta(article) {
     if (!article || typeof article.querySelectorAll !== 'function') return null;
 
+    const pathMatch =
+      typeof window !== 'undefined' && window.location && typeof window.location.pathname === 'string'
+        ? window.location.pathname.match(/\/status\/(\d+)/)
+        : null;
+    const urlFocalId = pathMatch ? pathMatch[1] : null;
+
     const candidates = article.querySelectorAll('a[href*="/status/"]');
-    let bestLink = null;
-    let timeEl = null;
+    let best = null;
 
     for (const link of candidates) {
       if (typeof link.closest === 'function' && link.closest('article') !== article) continue;
-      if (isInsideEmbeddedContainer(link, article)) continue;
-      const t = link.querySelector('time');
-      if (t) {
-        bestLink = link;
-        timeEl = t;
-        break;
+      if (link.hasAttribute('data-xplus-views') || (typeof link.closest === 'function' && link.closest('[data-xplus]'))) {
+        continue;
       }
-      if (!bestLink) bestLink = link;
+      if (isInsideEmbeddedContainer(link, article)) continue;
+
+      const href = link.getAttribute('href') || '';
+      const m = href.match(STATUS_HREF_RE);
+      if (!m) continue;
+
+      const timeEl = link.querySelector('time');
+      const isSubRoute = STATUS_SUBROUTE_RE.test(href);
+      let score = 0;
+      if (timeEl) score += 100;
+      if (!isSubRoute) score += 40;
+      if (urlFocalId && m[2] === urlFocalId) score += 20;
+      if (link.getAttribute('tabindex') === '-1') score += 10;
+
+      if (!best || score > best.score) {
+        best = {
+          score,
+          handle: m[1],
+          tweetId: m[2],
+          timeLink: timeEl && !isSubRoute ? link : null,
+          timeEl: timeEl && !isSubRoute ? timeEl : null
+        };
+      }
     }
 
-    if (!bestLink) return null;
-    const href = bestLink.getAttribute('href') || '';
-    const m = href.match(STATUS_HREF_RE);
-    if (!m) return null;
-
+    if (!best) return null;
     return {
-      handle: m[1],
-      tweetId: m[2],
-      timeLink: timeEl ? bestLink : null,
-      timeEl: timeEl || null
+      handle: best.handle,
+      tweetId: best.tweetId,
+      timeLink: best.timeLink,
+      timeEl: best.timeEl
     };
   }
 
@@ -237,12 +261,14 @@
   /**
    * Detect whether this article is the focal (main) tweet on a /status/<id> detail page.
    * @param {Element} article
-   * @param {{ tweetId: string }} meta
-   * @param {{ replyBtn: Element }} slots
+   * @param {{ tweetId: string, timeLink?: Element | null }} meta
+   * @param {{ replyBtn: Element, userNameRow?: Element | null }} slots
    */
   function isFocalDetailTweet(article, meta, slots) {
-    if (typeof window === 'undefined' || !meta) return false;
-    if (!window.location.pathname.includes('/status/' + meta.tweetId)) return false;
+    if (typeof window === 'undefined' || !meta || !window.location) return false;
+    const pathname = window.location.pathname || '';
+    const exactStatusRe = new RegExp(`/status/${meta.tweetId}(?:$|/|\\?)`);
+    if (!exactStatusRe.test(pathname)) return false;
 
     const svg = slots && slots.replyBtn ? slots.replyBtn.querySelector('svg') : null;
     const svgWidth = svg && typeof svg.getBoundingClientRect === 'function'
@@ -250,7 +276,129 @@
       : 0;
     if (svgWidth > 20) return true;
 
-    return Boolean(article.querySelector('a[href$="/analytics"]:not([data-xplus-views])'));
+    if (article.querySelector('a[href$="/analytics"]:not([data-xplus-views])')) {
+      return true;
+    }
+
+    // On focal detail pages, X moves the timestamp strip below the tweet body (outside User-Name)
+    const userRow = (slots && slots.userNameRow) || article.querySelector('[data-testid="User-Name"]');
+    if (meta.timeLink && (!userRow || !userRow.contains(meta.timeLink))) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Locate the focal tweet's bottom metadata strip (`12-16 06:59 · 13.4M Views`) and native Views anchor.
+   * Returns null when the timestamp lives inside the header User-Name row (timeline / reply cards).
+   * @param {Element} article
+   * @param {{ timeLink?: Element | null }} meta
+   * @param {{ userNameRow?: Element | null }} [slots]
+   */
+  function findFocalMetaRow(article, meta, slots) {
+    if (!article || !meta || !meta.timeLink) return null;
+    const userRow = (slots && slots.userNameRow) || article.querySelector('[data-testid="User-Name"]');
+    if (userRow && userRow.contains(meta.timeLink)) return null;
+
+    let row = null;
+    let viewsEl = null;
+    let timeSlot = meta.timeLink;
+
+    let curr = meta.timeLink.parentElement;
+    let depth = 0;
+    while (curr && curr !== article && depth < 4) {
+      if (
+        typeof curr.querySelector === 'function' &&
+        curr.querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"], [role="group"]')
+      ) {
+        break;
+      }
+
+      const analyticsLink = typeof curr.querySelector === 'function'
+        ? curr.querySelector('a[href$="/analytics"]:not([data-xplus-views])')
+        : null;
+      if (analyticsLink) {
+        let vSlot = analyticsLink;
+        while (vSlot && vSlot.parentElement && vSlot.parentElement !== curr) {
+          vSlot = vSlot.parentElement;
+        }
+        row = curr;
+        viewsEl = vSlot && vSlot.parentElement === curr ? vSlot : analyticsLink;
+        const tChild = Array.from(curr.children || []).find(
+          (c) => c === meta.timeLink || (typeof c.contains === 'function' && c.contains(meta.timeLink))
+        );
+        if (tChild) timeSlot = tChild;
+        break;
+      }
+
+      const children = Array.from(curr.children || []).filter(
+        (c) => !c.hasAttribute('data-xplus')
+      );
+      const tIdx = children.findIndex((c) => c === meta.timeLink || (typeof c.contains === 'function' && c.contains(meta.timeLink)));
+      if (tIdx >= 0 && children.length > tIdx + 1) {
+        let candidateViews = null;
+        for (let i = tIdx + 1; i < children.length; i++) {
+          const text = (children[i].textContent || '').replace(/[\s·•]+/g, '');
+          if (text.length > 0 && /\d/.test(text)) {
+            candidateViews = children[i];
+          }
+        }
+        if (candidateViews) {
+          row = curr;
+          viewsEl = candidateViews;
+          timeSlot = children[tIdx];
+          break;
+        }
+      }
+
+      curr = curr.parentElement;
+      depth++;
+    }
+
+    if (!row) {
+      const parent = meta.timeLink.parentElement;
+      if (
+        parent &&
+        parent !== article &&
+        !(typeof parent.querySelector === 'function' &&
+          parent.querySelector('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"], [role="group"]'))
+      ) {
+        row = parent;
+      }
+    }
+
+    if (!row) return null;
+    return {
+      row,
+      viewsEl,
+      timeSlot,
+      hasNativeViews: Boolean(viewsEl)
+    };
+  }
+
+  /**
+   * Check whether a native X action button (e.g. bookmark on focal detail pages)
+   * already displays a native numeric count so XPlus avoids duplicating it.
+   * @param {Element} btn
+   */
+  function hasNativeCountText(btn) {
+    if (!btn || typeof btn.querySelector !== 'function') return false;
+    const transition = btn.querySelector('[data-testid="app-text-transition-container"]');
+    if (transition && /\d/.test((transition.textContent || '').trim())) {
+      return true;
+    }
+    if (typeof btn.querySelectorAll === 'function') {
+      const spans = btn.querySelectorAll('span');
+      for (const s of spans) {
+        if (s.hasAttribute('data-xplus')) continue;
+        if (typeof s.closest === 'function' && s.closest('[data-xplus]')) continue;
+        if (s.children && s.children.length > 0) continue;
+        const txt = (s.textContent || '').trim();
+        if (txt && /\d/.test(txt)) return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -286,6 +434,8 @@
     detectTheme,
     getMutedColor,
     isFocalDetailTweet,
+    findFocalMetaRow,
+    hasNativeCountText,
     createSvgIcon
   });
 

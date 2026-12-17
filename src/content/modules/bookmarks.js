@@ -10,8 +10,7 @@
       order: 20,
 
       render(ctx) {
-        const { rec, slots, isFocalDetail, config, dom, i18n } = ctx;
-        if (isFocalDetail) return;
+        const { meta, rec, slots, isFocalDetail, config, dom, i18n } = ctx;
 
         const bmBtn = slots.bookmarkBtn;
         if (!bmBtn) return;
@@ -30,6 +29,19 @@
           count = Math.max(0, count + (isDomBookmarked ? 1 : -1));
         }
 
+        const tooltip = `${dom.formatFullCount(count)} ${i18n.t('bookmarksUnit')}`;
+        if (bmBtn.getAttribute('title') !== tooltip) {
+          bmBtn.setAttribute('title', tooltip);
+        }
+
+        // On focal detail pages (or future X layouts), avoid duplicating native bookmark count text
+        const hasNative = typeof dom.hasNativeCountText === 'function' && dom.hasNativeCountText(bmBtn);
+        if (hasNative) {
+          if (badge) badge.remove();
+          bmBtn.style.marginRight = '';
+          return;
+        }
+
         if (config.hideZeroBookmarks && count <= 0) {
           if (badge) badge.remove();
           bmBtn.style.marginRight = '';
@@ -37,7 +49,6 @@
         }
 
         const formatted = dom.formatCount(count);
-        const tooltip = `${dom.formatFullCount(count)} ${i18n.t('bookmarksUnit')}`;
         const inner = bmBtn.querySelector('div[dir]') || bmBtn;
 
         if (!badge) {
@@ -45,23 +56,22 @@
           badge.setAttribute('data-xplus', 'bm-count');
           badge.style.paddingLeft = '4px';
           badge.style.fontFamily = FONT_STACK;
-          badge.style.fontSize = '13px';
-          badge.style.lineHeight = '16px';
           badge.style.fontWeight = '400';
           badge.style.fontVariantNumeric = 'tabular-nums';
           badge.style.position = 'relative';
-          badge.style.top = '1px';
           badge.style.whiteSpace = 'nowrap';
           inner.appendChild(badge);
         }
 
+        badge.setAttribute('data-xplus-tid', meta.tweetId);
+        badge.style.fontSize = isFocalDetail ? '14px' : '13px';
+        badge.style.lineHeight = isFocalDetail ? '18px' : '16px';
+        badge.style.top = isFocalDetail ? '0px' : '1px';
+
         if (badge.textContent !== formatted) {
           badge.textContent = formatted;
         }
-        if (bmBtn.getAttribute('title') !== tooltip) {
-          bmBtn.setAttribute('title', tooltip);
-        }
-        bmBtn.style.marginRight = '6px';
+        bmBtn.style.marginRight = isFocalDetail ? '' : '6px';
       },
 
       cleanup(root) {

@@ -17,6 +17,17 @@
    */
   function createSniffer(onPayload) {
     let installed = false;
+    let subscribedStore = null;
+    let reduxUnsub = null;
+    let reduxSubTimer = null;
+    let lastTweetsRef = null;
+    let lastUsersRef = null;
+
+    function resolveUrlString(url) {
+      if (typeof url === 'string') return url;
+      if (url && typeof url.href === 'string') return url.href;
+      return String(url || '');
+    }
 
     function installNetworkSniffer() {
       if (installed || typeof window === 'undefined') return;
@@ -27,13 +38,20 @@
         const origSend = window.XMLHttpRequest.prototype.send;
 
         window.XMLHttpRequest.prototype.open = function xplusOpen(method, url, ...rest) {
-          this.__xplusUrl = typeof url === 'string' ? url : String(url || '');
+          this.__xplusUrl = resolveUrlString(url);
           return origOpen.call(this, method, url, ...rest);
         };
 
         window.XMLHttpRequest.prototype.send = function xplusSend(...args) {
           if (isTargetApiUrl(this.__xplusUrl)) {
-            this.addEventListener('load', function onXplusXhrLoad() {
+            let handled = false;
+            const handleXhrResponse = () => {
+              if (handled) return;
+              if (this.readyState !== 4) return;
+              if (typeof this.status === 'number' && this.status !== 0 && (this.status < 200 || this.status >= 300)) {
+                return;
+              }
+              handled = true;
               try {
                 if (this.responseType === 'json' && this.response) {
                   onPayload(this.response, 'network');
@@ -46,7 +64,9 @@
               } catch (_) {
                 // Ignore non-JSON or aborted responses
               }
-            });
+            };
+            this.addEventListener('load', handleXhrResponse);
+            this.addEventListener('readystatechange', handleXhrResponse);
           }
           return origSend.apply(this, args);
         };
@@ -78,10 +98,65 @@
       }
     }
 
+    function ingestReduxState(reduxStore, force = false) {
+      if (!reduxStore || typeof reduxStore.getState !== 'function') return;
+      try {
+        const state = reduxStore.getState();
+        if (state && state.entities && typeof state.entities === 'object') {
+          const tweetsEnt = state.entities.tweets && state.entities.tweets.entities;
+          const usersEnt = state.entities.users && state.entities.users.entities;
+          if (tweetsEnt || usersEnt) {
+            const tweetsChanged = force || tweetsEnt !== lastTweetsRef;
+            const usersChanged = force || usersEnt !== lastUsersRef;
+            if (!tweetsChanged && !usersChanged) return;
+            lastTweetsRef = tweetsEnt || null;
+            lastUsersRef = usersEnt || null;
+            const targeted = {};
+            if (tweetsChanged && tweetsEnt) targeted.tweets = tweetsEnt;
+            if (usersChanged && usersEnt) targeted.users = usersEnt;
+            onPayload(targeted, 'redux');
+            return;
+          }
+        }
+        if (force) {
+          onPayload(state, 'redux');
+        }
+      } catch (_) {}
+    }
+
+    function attachReduxSubscription(reduxStore) {
+      if (!reduxStore || subscribedStore === reduxStore || typeof reduxStore.subscribe !== 'function') {
+        return;
+      }
+      if (reduxUnsub) {
+        try { reduxUnsub(); } catch (_) {}
+        reduxUnsub = null;
+      }
+      subscribedStore = reduxStore;
+      try {
+        reduxUnsub = reduxStore.subscribe(() => {
+          if (reduxSubTimer) return;
+          reduxSubTimer = setTimeout(() => {
+            reduxSubTimer = null;
+            ingestReduxState(reduxStore, false);
+          }, 180);
+        });
+      } catch (_) {
+        reduxUnsub = null;
+      }
+    }
+
     /**
-     * Fallback 1: Read X's in-memory Redux store from #react-root (handles SSR / pre-loaded cards).
+     * Fallback 1: Read X's in-memory Redux store from #react-root (handles SSR / pre-loaded cards)
+     * and attach a lightweight ref-diffed live subscription for SPA detail & reply updates.
+     * @param {{ force?: boolean }} [opts]
      */
-    function scanReduxStore() {
+    function scanReduxStore(opts = {}) {
+      const force = Boolean(opts && opts.force);
+      if (subscribedStore) {
+        ingestReduxState(subscribedStore, force);
+        return;
+      }
       if (typeof document === 'undefined') return;
       const rootEl = document.getElementById('react-root');
       if (!rootEl) return;
@@ -105,25 +180,27 @@
           (fiber.memoizedProps && fiber.memoizedProps.store) ||
           (fiber.stateNode && fiber.stateNode.store);
         if (reduxStore && typeof reduxStore.getState === 'function') {
-          try {
-            const state = reduxStore.getState();
-            if (state && state.entities && typeof state.entities === 'object') {
-              const targeted = {
-                tweets: state.entities.tweets && state.entities.tweets.entities,
-                users: state.entities.users && state.entities.users.entities
-              };
-              if (targeted.tweets || targeted.users) {
-                onPayload(targeted, 'redux');
-                return;
-              }
-            }
-            onPayload(state, 'redux');
-          } catch (_) {}
+          ingestReduxState(reduxStore, true);
+          attachReduxSubscription(reduxStore);
           return;
         }
         if (fiber.child) queue.push(fiber.child);
         if (fiber.sibling) queue.push(fiber.sibling);
       }
+    }
+
+    function disconnect() {
+      if (reduxSubTimer) {
+        clearTimeout(reduxSubTimer);
+        reduxSubTimer = null;
+      }
+      if (reduxUnsub) {
+        try { reduxUnsub(); } catch (_) {}
+        reduxUnsub = null;
+      }
+      subscribedStore = null;
+      lastTweetsRef = null;
+      lastUsersRef = null;
     }
 
     /**
@@ -156,7 +233,8 @@
     return {
       installNetworkSniffer,
       scanReduxStore,
-      scanArticleFiber
+      scanArticleFiber,
+      disconnect
     };
   }
 

@@ -104,7 +104,7 @@
       order: 32,
 
       render(ctx) {
-        const { article, meta, author, slots, baseColor, theme, config, dom, i18n } = ctx;
+        const { article, meta, author, slots, baseColor, theme, isFocalDetail, config, dom, i18n } = ctx;
         const existing = article.querySelector('[data-xplus="author-badge"]');
 
         if (!config.showAuthorBadge || !author) {
@@ -148,6 +148,27 @@
         const isLight = theme === 'light';
         const sig = `${label}|${info.isNewAccount ? 1 : 0}|${theme}|${i18n.lang}`;
 
+        // On focal 2-line User-Name headers, ensure the @handle wrapper flows horizontally
+        // so the follower badge sits beside @handle instead of wrapping onto a 3rd line.
+        const userRow = (slots && slots.userNameRow) || article.querySelector('[data-testid="User-Name"]');
+        if (isFocalDetail && anchor.parentElement && anchor.parentElement !== userRow) {
+          const parentLinks = typeof anchor.parentElement.querySelectorAll === 'function'
+            ? anchor.parentElement.querySelectorAll('a[href]').length
+            : 2;
+          if (parentLinks <= 1) {
+            const pStyle = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+              ? window.getComputedStyle(anchor.parentElement)
+              : null;
+            if (!pStyle || pStyle.flexDirection === 'column' || pStyle.display === 'block') {
+              anchor.parentElement.setAttribute('data-xplus-handle-row', '1');
+              anchor.parentElement.style.display = 'flex';
+              anchor.parentElement.style.flexDirection = 'row';
+              anchor.parentElement.style.alignItems = 'center';
+              anchor.parentElement.style.flexWrap = 'wrap';
+            }
+          }
+        }
+
         let badge = existing;
         if (!badge) {
           badge = document.createElement('span');
@@ -174,6 +195,7 @@
           anchor.after(badge);
         }
 
+        badge.setAttribute('data-xplus-tid', meta.tweetId);
         if (badge.getAttribute('data-xplus-sig') !== sig) {
           badge.setAttribute('data-xplus-sig', sig);
           badge.textContent = label;
@@ -194,6 +216,13 @@
       cleanup(root) {
         if (!root || typeof root.querySelectorAll !== 'function') return;
         root.querySelectorAll('[data-xplus="author-badge"]').forEach((el) => el.remove());
+        root.querySelectorAll('[data-xplus-handle-row="1"]').forEach((el) => {
+          el.style.display = '';
+          el.style.flexDirection = '';
+          el.style.alignItems = '';
+          el.style.flexWrap = '';
+          el.removeAttribute('data-xplus-handle-row');
+        });
       }
     };
   }

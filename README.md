@@ -27,14 +27,14 @@
 
 ---
 
-## Features in v0.4.0
+## Features in v0.4.1
 
 | Module | Default | Description |
 | :--- | :---: | :--- |
-| **Timeline View Counts** | ON | Restores the Views icon & count in 4-column equal alignment (`equal` / `left` / `right`); clicking opens `/analytics`; hovering shows exact count + ER%. |
-| **Bookmark Counts** | ON | Injects bookmark count beside X's native bookmark button with instant optimistic `+1 / -1` updates on click; hides `0` by default to match native counters. |
-| **Engagement Rate (ER%)** | Hover | Calculated as `(likes + replies + retweets + quotes + bookmarks) / views × 100%`; always visible in the Views hover tooltip, with an optional inline display toggle. |
-| **Local Traffic Delta Monitor** | ON | Passively snapshots Views, Likes, Bookmarks & Reposts into local IndexedDB (`24h`–`28d` TTL + 3-tier stale-first cap), displays compact `+N` deltas beside each counter, and opens a custom SVG trend popover on hover/click. |
+| **Timeline & Detail View Counts / ER%** | ON | Restores the Views icon & count on timelines (`equal` / `left` / `right`) and enhances focal `/status/:id` metadata strips with exact tooltips & inline ER%. |
+| **Bookmark Counts** | ON | Injects bookmark count beside X's native bookmark button with instant optimistic `+1 / -1` updates on click; avoids duplicating native counts on focal detail pages and hides `0` by default. |
+| **Engagement Rate (ER%)** | Hover | Calculated as `(likes + replies + retweets + quotes + bookmarks) / views × 100%`; always visible on hover tooltips (timeline & focal detail), with an optional inline display toggle. |
+| **Local Traffic Delta Monitor** | ON | Passively snapshots Views, Likes, Bookmarks & Reposts into local IndexedDB (`24h`–`28d` TTL + 3-tier stale-first cap), displays compact `+N` deltas on both timelines and focal detail pages, and opens a custom SVG trend popover on hover/click. |
 | **High-Save & Breakout Signals** | ON | Displays crisp icon-only header badges beside the timestamp for high-save (`BM/Like ≥ 30%`) and breakout (`Views/Followers ≥ 5x`) posts. |
 | **Quote vs Repost Split** | ON | Displays a compact, language-neutral quote tag (`(N)`) beside reposts and a full total/repost/quote breakdown on hover. |
 | **One-Click Copy Markdown** | ON | Copies untruncated `note_tweet` full text (without clicking `Show more`), metrics snapshot, quoted tweet, and lossless `?name=orig` / HD MP4 links. |
@@ -78,7 +78,7 @@ Run the zero-dependency unit test suite (Node.js 18+):
 node --test tests/*.test.mjs
 ```
 
-Build a clean Chrome Web Store release archive (`dist/x-plus-v0.4.0.zip`):
+Build a clean Chrome Web Store release archive (`dist/x-plus-v0.4.1.zip`):
 
 ```bash
 ./scripts/pack.sh

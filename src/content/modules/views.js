@@ -46,8 +46,128 @@
       order: 10,
 
       render(ctx) {
-        const { article, meta, rec, slots, baseColor, isFocalDetail, config, dom, i18n } = ctx;
-        if (isFocalDetail) return;
+        const { article, meta, rec, slots, baseColor, isFocalDetail, focalMeta, config, dom, i18n } = ctx;
+
+        // Focal detail page: X already renders native Views in the bottom metadata strip.
+        // Do NOT draw a duplicate views icon in the focal action bar; instead enhance the
+        // metadata strip with exact tooltip, inline ER%, and a fallback Views label if absent.
+        if (isFocalDetail) {
+          const oldSlot = article.querySelector('[data-xplus="views-slot"]');
+          if (oldSlot) oldSlot.remove();
+          resetSlotFlex(slots);
+
+          const fm = focalMeta || (typeof dom.findFocalMetaRow === 'function' ? dom.findFocalMetaRow(article, meta, slots) : null);
+          const existingFocalViews = article.querySelector('[data-xplus="focal-views"]');
+          const existingFocalEr = article.querySelector('[data-xplus="focal-er"]');
+
+          if (!fm || !fm.row || !rec || rec.views === undefined) {
+            if (existingFocalViews) existingFocalViews.remove();
+            if (existingFocalEr) existingFocalEr.remove();
+            return;
+          }
+
+          if (fm.row.getAttribute('data-xplus-focal-row') !== '1') {
+            fm.row.setAttribute('data-xplus-focal-row', '1');
+            fm.row.style.flexWrap = 'wrap';
+            fm.row.style.rowGap = '4px';
+          }
+
+          const { rate } = dom.calculateEngagement(rec);
+          const exactCount = dom.formatFullCount(rec.views);
+          const exactTitle =
+            `${exactCount} ${i18n.t('viewsUnit')}` +
+            (rate !== null ? ` · ${i18n.t('erLabel')}: ${rate.toFixed(2)}%` : '');
+
+          let viewsAnchor = null;
+          if (fm.hasNativeViews && fm.viewsEl) {
+            if (existingFocalViews) existingFocalViews.remove();
+            if (fm.viewsEl.getAttribute('title') !== exactTitle) {
+              fm.viewsEl.setAttribute('title', exactTitle);
+            }
+            viewsAnchor = fm.viewsEl;
+          } else if (config.showViews) {
+            let fv = existingFocalViews;
+            if (!fv) {
+              fv = document.createElement('span');
+              fv.setAttribute('data-xplus', 'focal-views');
+              fv.style.display = 'inline-flex';
+              fv.style.alignItems = 'baseline';
+              fv.style.gap = '4px';
+              fv.style.marginLeft = '4px';
+              fv.style.fontFamily = FONT_STACK;
+              fv.style.fontSize = '14px';
+              fv.style.lineHeight = '20px';
+              fv.style.fontVariantNumeric = 'tabular-nums';
+              fv.style.whiteSpace = 'nowrap';
+              fv.style.flexShrink = '0';
+              const anchor = fm.timeSlot || meta.timeLink;
+              if (anchor && anchor.parentElement === fm.row) {
+                anchor.after(fv);
+              } else {
+                fm.row.appendChild(fv);
+              }
+            }
+            fv.setAttribute('data-xplus-tid', meta.tweetId);
+            if (fv.style.color !== baseColor) fv.style.color = baseColor;
+            const fvText = `\u00B7 ${dom.formatCount(rec.views)} ${i18n.t('viewsUnit')}`;
+            if (fv.textContent !== fvText) fv.textContent = fvText;
+            if (fv.getAttribute('title') !== exactTitle) fv.setAttribute('title', exactTitle);
+            viewsAnchor = fv;
+          } else if (existingFocalViews) {
+            existingFocalViews.remove();
+          }
+
+          if (!config.showEngagementRate || rate === null) {
+            if (existingFocalEr) existingFocalEr.remove();
+            return;
+          }
+
+          // Keep delta-views directly after Views if trafficMonitor already mounted it
+          const deltaViews = article.querySelector('[data-xplus="delta-views"]');
+          const erAnchor =
+            deltaViews && deltaViews.parentElement === fm.row
+              ? deltaViews
+              : viewsAnchor;
+
+          let erEl = existingFocalEr;
+          if (!erEl) {
+            erEl = document.createElement('span');
+            erEl.setAttribute('data-xplus', 'focal-er');
+            erEl.style.display = 'inline-flex';
+            erEl.style.alignItems = 'baseline';
+            erEl.style.gap = '4px';
+            erEl.style.marginLeft = '4px';
+            erEl.style.fontFamily = FONT_STACK;
+            erEl.style.fontSize = '14px';
+            erEl.style.lineHeight = '20px';
+            erEl.style.fontWeight = '400';
+            erEl.style.fontVariantNumeric = 'tabular-nums';
+            erEl.style.whiteSpace = 'nowrap';
+            erEl.style.flexShrink = '0';
+            erEl.style.cursor = 'default';
+            if (erAnchor && erAnchor.parentElement === fm.row) {
+              erAnchor.after(erEl);
+            } else {
+              fm.row.appendChild(erEl);
+            }
+          } else if (erAnchor && erAnchor.parentElement === fm.row && erAnchor.nextElementSibling !== erEl) {
+            erAnchor.after(erEl);
+          }
+
+          erEl.setAttribute('data-xplus-tid', meta.tweetId);
+          if (erEl.style.color !== baseColor) erEl.style.color = baseColor;
+          const erText = `\u00B7 ER ${rate.toFixed(1)}%`;
+          if (erEl.textContent !== erText) erEl.textContent = erText;
+          if (erEl.getAttribute('title') !== exactTitle) erEl.setAttribute('title', exactTitle);
+          return;
+        }
+
+        // Timeline / reply card: remove any leftover focal-only badges
+        const staleFv = article.querySelector('[data-xplus="focal-views"]');
+        if (staleFv) staleFv.remove();
+        const staleFe = article.querySelector('[data-xplus="focal-er"]');
+        if (staleFe) staleFe.remove();
+
         if (article.querySelector('a[href$="/analytics"]:not([data-xplus-views])')) return;
 
         let slot = article.querySelector('[data-xplus="views-slot"]');
@@ -179,6 +299,7 @@
 
         const link = slot.querySelector('[data-xplus-views]');
         const txt = slot.querySelector('[data-xplus-views-text]');
+        slot.setAttribute('data-xplus-tid', meta.tweetId);
         if (link) {
           link.__xplusBaseColor = baseColor;
           if (!link.__xplusHovered && link.style.color !== baseColor) {
@@ -199,7 +320,7 @@
 
       cleanup(root) {
         if (!root || typeof root.querySelectorAll !== 'function') return;
-        root.querySelectorAll('[data-xplus="views-slot"]').forEach((el) => el.remove());
+        root.querySelectorAll('[data-xplus="views-slot"], [data-xplus="focal-views"], [data-xplus="focal-er"]').forEach((el) => el.remove());
         root.querySelectorAll('[data-xplus-bar-tuned="1"]').forEach((el) => {
           el.style.justifyContent = '';
           el.style.columnGap = '';
@@ -208,6 +329,11 @@
         root.querySelectorAll('[data-xplus-flex-tuned="1"]').forEach((el) => {
           el.style.flex = '';
           el.removeAttribute('data-xplus-flex-tuned');
+        });
+        root.querySelectorAll('[data-xplus-focal-row="1"]').forEach((el) => {
+          el.style.flexWrap = '';
+          el.style.rowGap = '';
+          el.removeAttribute('data-xplus-focal-row');
         });
       }
     };

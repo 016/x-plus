@@ -4,14 +4,10 @@
   const FONT_STACK =
     'TwitterChirp,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 
-  function findGrokTarget(slots) {
-    if (!slots || !slots.bar) return null;
-    const candidate = slots.bar.querySelector(
-      'button[aria-label*="grok" i], a[href*="/i/grok"], [data-testid*="grok" i]'
-    );
-    if (!candidate) return null;
+  const GROK_SELECTOR = 'button[aria-label*="grok" i], a[href*="/i/grok"], [data-testid*="grok" i]';
 
-    // Never hide standard native controls or XPlus injected controls
+  function isSafeGrokCandidate(candidate) {
+    if (!candidate) return false;
     const tid = candidate.getAttribute('data-testid') || '';
     if (
       tid === 'reply' ||
@@ -21,30 +17,77 @@
       tid === 'unlike' ||
       tid === 'bookmark' ||
       tid === 'removeBookmark' ||
+      tid === 'caret' ||
       candidate.hasAttribute('data-xplus')
     ) {
-      return null;
+      return false;
     }
+    return true;
+  }
 
-    // Walk up through single-purpose wrappers inside slots.bar so hiding Grok also removes
-    // its outer placeholder slot instead of leaving an empty ~45px gap before Bookmark.
+  function climbSinglePurposeWrapper(candidate, stopBoundary) {
     let target = candidate;
     let curr = candidate.parentElement;
-    while (curr && curr !== slots.bar) {
+    let steps = 0;
+    while (curr && curr !== stopBoundary && steps < 4) {
       const siblingInteractive = curr.querySelectorAll
         ? curr.querySelectorAll('button, a, [role="button"], [role="link"]').length
         : 2;
       if (
         siblingInteractive <= 1 &&
-        !(curr.querySelector && curr.querySelector('[data-testid="bookmark"], [data-testid="removeBookmark"], [data-xplus]'))
+        !(curr.querySelector && curr.querySelector('[data-testid="bookmark"], [data-testid="removeBookmark"], [data-testid="caret"], [data-xplus]'))
       ) {
         target = curr;
         curr = curr.parentElement;
+        steps++;
       } else {
         break;
       }
     }
     return target;
+  }
+
+  function findGrokTarget(slots) {
+    if (!slots || !slots.bar) return null;
+    const candidate = slots.bar.querySelector(GROK_SELECTOR);
+    if (!isSafeGrokCandidate(candidate)) return null;
+    return climbSinglePurposeWrapper(candidate, slots.bar);
+  }
+
+  /**
+   * Locate all safe Grok triggers belonging to this tweet article — covers both the
+   * timeline/reply action-bar Grok slot and the focal detail header Grok button
+   * while ignoring embedded Quote Tweets and native controls.
+   */
+  function findGrokTargets(article, slots, dom) {
+    const targets = [];
+    const seen = new Set();
+
+    const barTarget = findGrokTarget(slots);
+    if (barTarget) {
+      seen.add(barTarget);
+      targets.push(barTarget);
+    }
+
+    if (article && typeof article.querySelectorAll === 'function') {
+      const candidates = article.querySelectorAll(GROK_SELECTOR);
+      for (const candidate of candidates) {
+        if (!isSafeGrokCandidate(candidate)) continue;
+        if (slots && slots.bar && typeof slots.bar.contains === 'function' && slots.bar.contains(candidate)) {
+          continue;
+        }
+        if (dom && typeof dom.isInsideEmbeddedContainer === 'function' && dom.isInsideEmbeddedContainer(candidate, article)) {
+          continue;
+        }
+        const wrapped = climbSinglePurposeWrapper(candidate, article);
+        if (!seen.has(wrapped)) {
+          seen.add(wrapped);
+          targets.push(wrapped);
+        }
+      }
+    }
+
+    return targets;
   }
 
   function restoreCollapsedAd(article) {
@@ -70,7 +113,7 @@
       supportsUnlinkedAds: true,
 
       render(ctx) {
-        const { article, slots, isAd, baseColor, theme, config, i18n } = ctx;
+        const { article, slots, isAd, baseColor, theme, config, dom, i18n } = ctx;
 
         // 1. Soft-collapse Promoted Ad cards (preserves virtual-scroll stability + click to expand)
         const shouldCollapseAd =
@@ -147,12 +190,14 @@
           restoreCollapsedAd(article);
         }
 
-        // 2. Hide Grok button inside tweet action bar
-        if (config.hideGrokButton && slots) {
-          const grokEl = findGrokTarget(slots);
-          if (grokEl && grokEl.getAttribute('data-xplus-grok-hidden') !== '1') {
-            grokEl.setAttribute('data-xplus-grok-hidden', '1');
-            grokEl.style.display = 'none';
+        // 2. Hide Grok buttons inside tweet action bar and focal tweet header
+        if (config.hideGrokButton) {
+          const grokEls = findGrokTargets(article, slots, dom);
+          for (const grokEl of grokEls) {
+            if (grokEl && grokEl.getAttribute('data-xplus-grok-hidden') !== '1') {
+              grokEl.setAttribute('data-xplus-grok-hidden', '1');
+              grokEl.style.display = 'none';
+            }
           }
         } else {
           restoreHiddenGrok(article);
@@ -179,7 +224,8 @@
 
   const exported = Object.freeze({
     createDeclutterModule,
-    findGrokTarget
+    findGrokTarget,
+    findGrokTargets
   });
 
   const root = typeof globalThis !== 'undefined' ? globalThis : window;

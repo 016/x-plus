@@ -106,7 +106,7 @@
       order: 33,
 
       render(ctx) {
-        const { article, meta, rec, author, slots, theme, isFocalDetail, config, dom, i18n } = ctx;
+        const { article, meta, rec, author, slots, theme, isFocalDetail, focalMeta, config, dom, i18n } = ctx;
         const sig = computeSignals(rec, author);
         const isLight = theme === 'light';
 
@@ -150,12 +150,35 @@
           }
         }
 
-        const headerAnchor =
-          article.querySelector('[data-xplus="header-meta"]') ||
-          (meta && meta.timeLink) ||
-          null;
+        let headerAnchor = null;
+        let focalRow = null;
+        if (isFocalDetail) {
+          const fm = focalMeta || (typeof dom.findFocalMetaRow === 'function' ? dom.findFocalMetaRow(article, meta, slots) : null);
+          if (fm && fm.row) {
+            focalRow = fm.row;
+            if (focalRow.getAttribute('data-xplus-focal-row') !== '1') {
+              focalRow.setAttribute('data-xplus-focal-row', '1');
+              focalRow.style.flexWrap = 'wrap';
+              focalRow.style.rowGap = '4px';
+            }
+            const erEl = article.querySelector('[data-xplus="focal-er"]');
+            const deltaV = article.querySelector('[data-xplus="delta-views"]');
+            const fViews = article.querySelector('[data-xplus="focal-views"]');
+            if (erEl && erEl.parentElement === focalRow) headerAnchor = erEl;
+            else if (deltaV && deltaV.parentElement === focalRow) headerAnchor = deltaV;
+            else if (fm.viewsEl && fm.viewsEl.parentElement === focalRow) headerAnchor = fm.viewsEl;
+            else if (fViews && fViews.parentElement === focalRow) headerAnchor = fViews;
+            else if (fm.timeSlot && fm.timeSlot.parentElement === focalRow) headerAnchor = fm.timeSlot;
+          }
+        }
+        if (!headerAnchor && !focalRow) {
+          headerAnchor =
+            article.querySelector('[data-xplus="header-meta"]') ||
+            (meta && meta.timeLink) ||
+            null;
+        }
 
-        if (pills.length === 0 || (!headerAnchor && (!slots.bar || !slots.bar.parentElement))) {
+        if (pills.length === 0 || (!headerAnchor && !focalRow && (!slots.bar || !slots.bar.parentElement))) {
           if (existingStrip) existingStrip.remove();
         } else {
           const signature = pills.map((p) => p.key).join('|');
@@ -167,12 +190,14 @@
             strip.style.alignItems = 'center';
             strip.style.alignSelf = 'center';
             strip.style.gap = '4px';
-            strip.style.marginLeft = headerAnchor ? '6px' : '0';
+            strip.style.marginLeft = (headerAnchor || focalRow) ? '6px' : '0';
             strip.style.flexShrink = '0';
             strip.style.whiteSpace = 'nowrap';
             strip.addEventListener('click', (e) => e.stopPropagation());
             if (headerAnchor) {
               headerAnchor.after(strip);
+            } else if (focalRow) {
+              focalRow.appendChild(strip);
             } else {
               strip.style.display = 'flex';
               strip.style.flexWrap = 'wrap';
@@ -182,10 +207,13 @@
             }
           } else if (headerAnchor && headerAnchor.nextElementSibling !== strip) {
             headerAnchor.after(strip);
-          } else if (!headerAnchor && slots.bar && strip.nextElementSibling !== slots.bar) {
+          } else if (!headerAnchor && focalRow && strip.parentElement !== focalRow) {
+            focalRow.appendChild(strip);
+          } else if (!headerAnchor && !focalRow && slots.bar && strip.nextElementSibling !== slots.bar) {
             slots.bar.before(strip);
           }
 
+          strip.setAttribute('data-xplus-tid', meta.tweetId);
           if (strip.getAttribute('data-xplus-sig') !== signature) {
             strip.setAttribute('data-xplus-sig', signature);
             while (strip.firstChild) strip.removeChild(strip.firstChild);
@@ -218,7 +246,7 @@
           }
         }
 
-        if (isFocalDetail || !sig.hasQuotes) {
+        if (!sig.hasQuotes) {
           if (qBadge) qBadge.remove();
           return;
         }
@@ -229,16 +257,18 @@
           qBadge = document.createElement('span');
           qBadge.setAttribute('data-xplus', 'quote-split');
           qBadge.style.fontFamily = FONT_STACK;
-          qBadge.style.fontSize = '12px';
-          qBadge.style.lineHeight = '16px';
           qBadge.style.fontWeight = '400';
           qBadge.style.fontVariantNumeric = 'tabular-nums';
           qBadge.style.position = 'relative';
-          qBadge.style.top = '1px';
           qBadge.style.opacity = '0.78';
           qBadge.style.whiteSpace = 'nowrap';
           inner.appendChild(qBadge);
         }
+        qBadge.setAttribute('data-xplus-tid', meta.tweetId);
+        qBadge.style.fontSize = isFocalDetail ? '13px' : '12px';
+        qBadge.style.lineHeight = isFocalDetail ? '18px' : '16px';
+        qBadge.style.top = isFocalDetail ? '0px' : '1px';
+        qBadge.style.marginLeft = isFocalDetail ? '3px' : '0px';
         if (qBadge.textContent !== qText) {
           qBadge.textContent = qText;
         }

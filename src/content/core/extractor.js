@@ -11,7 +11,9 @@
     'sibling',
     'dependencies',
     'updateQueue',
-    'memoizedState'
+    'memoizedState',
+    'children',
+    'pendingProps'
   ]);
 
   const PROMOTED_PROPAGATE_KEYS = new Set([
@@ -115,7 +117,7 @@
     function ingestPayload(root, opts = {}) {
       if (!root || typeof root !== 'object') return { tweets: 0, users: 0 };
 
-      const maxBudget = Number(opts.maxBudget) || 45000;
+      const maxBudget = Number(opts.maxBudget) || 150000;
       const source = opts.source || 'network';
       const nowMs = opts.nowMs || Date.now();
       const globalWin = typeof window !== 'undefined' ? window : null;
@@ -134,6 +136,7 @@
         if (!node || typeof node !== 'object') continue;
         if (globalWin && node === globalWin) continue;
         if (NodeCtor && node instanceof NodeCtor) continue;
+        if (typeof node.$$typeof === 'symbol') continue;
         if (seen.has(node)) continue;
         seen.add(node);
         visited++;
@@ -322,8 +325,9 @@
             }
           }
 
+          // Push in reverse order so LIFO stack visits entries[0] (focal tweet) before trailing replies
           if (Array.isArray(node)) {
-            for (let i = 0; i < node.length; i++) {
+            for (let i = node.length - 1; i >= 0; i--) {
               const item = node[i];
               if (item && typeof item === 'object') {
                 stack.push({ node: item, hintId: null, isPromoted: false });
@@ -331,7 +335,7 @@
             }
           } else {
             const keys = Object.keys(node);
-            for (let i = 0; i < keys.length; i++) {
+            for (let i = keys.length - 1; i >= 0; i--) {
               const k = keys[i];
               if (SKIP_KEYS.has(k)) continue;
               const val = node[k];

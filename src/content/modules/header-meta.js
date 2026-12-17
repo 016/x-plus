@@ -62,7 +62,7 @@
       order: 30,
 
       render(ctx) {
-        const { article, meta, rec, baseColor, config, i18n } = ctx;
+        const { article, meta, rec, baseColor, isFocalDetail, focalMeta, config, dom, i18n } = ctx;
         const existingMeta = article.querySelector('[data-xplus="header-meta"]');
 
         if (!meta.timeLink) {
@@ -92,18 +92,19 @@
             exactSpan.setAttribute('data-xplus', 'exact-time');
             exactSpan.style.display = 'inline-block';
             exactSpan.style.fontFamily = typo.fontFamily;
-            exactSpan.style.fontSize = '12.5px';
-            exactSpan.style.lineHeight = '16px';
             exactSpan.style.letterSpacing = '-0.01em';
             exactSpan.style.color = 'inherit';
-            exactSpan.style.opacity = '0.86';
             exactSpan.style.verticalAlign = 'baseline';
             exactSpan.style.position = 'relative';
-            exactSpan.style.top = '1px';
             exactSpan.style.fontVariantNumeric = 'tabular-nums';
             exactSpan.style.whiteSpace = 'nowrap';
             meta.timeEl.after(exactSpan);
           }
+          exactSpan.setAttribute('data-xplus-tid', meta.tweetId);
+          exactSpan.style.fontSize = isFocalDetail ? '14px' : '12.5px';
+          exactSpan.style.lineHeight = isFocalDetail ? '20px' : '16px';
+          exactSpan.style.opacity = isFocalDetail ? '1' : '0.86';
+          exactSpan.style.top = isFocalDetail ? '0px' : '1px';
           if (exactSpan.textContent !== formattedTime.short) {
             exactSpan.textContent = formattedTime.short;
           }
@@ -155,6 +156,11 @@
           return;
         }
 
+        const fm = isFocalDetail
+          ? (focalMeta || (typeof dom.findFocalMetaRow === 'function' ? dom.findFocalMetaRow(article, meta) : null))
+          : null;
+        const mountAtFocalRowEnd = Boolean(isFocalDetail && fm && fm.row);
+
         const signature = items.map((item) => item.key).join('|');
         let container = existingMeta;
 
@@ -166,17 +172,25 @@
           container.style.gap = '4px';
           container.style.marginLeft = '4px';
           container.style.fontFamily = typo.fontFamily;
-          container.style.fontSize = '12.5px';
-          container.style.lineHeight = '16px';
           container.style.letterSpacing = '-0.01em';
-          container.style.opacity = '0.86';
           container.style.position = 'relative';
-          container.style.top = '1px';
           container.style.fontVariantNumeric = 'tabular-nums';
           container.style.whiteSpace = 'nowrap';
           container.style.flexShrink = '0';
-          meta.timeLink.after(container);
+          if (mountAtFocalRowEnd) {
+            fm.row.appendChild(container);
+          } else {
+            meta.timeLink.after(container);
+          }
+        } else if (mountAtFocalRowEnd && container.parentElement !== fm.row) {
+          fm.row.appendChild(container);
         }
+
+        container.setAttribute('data-xplus-tid', meta.tweetId);
+        container.style.fontSize = isFocalDetail ? '14px' : '12.5px';
+        container.style.lineHeight = isFocalDetail ? '20px' : '16px';
+        container.style.opacity = isFocalDetail ? '0.92' : '0.86';
+        container.style.top = isFocalDetail ? '0px' : '1px';
 
         if (container.style.color !== baseColor) {
           container.style.color = baseColor;

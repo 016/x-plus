@@ -95,9 +95,13 @@
     }
   }
 
-  function findMountTarget(article, slots) {
+  function findMountTarget(article, slots, isFocalDetail) {
     const copyBtn = article.querySelector('[data-xplus="copy-md"]');
     if (copyBtn) return { mode: 'after', el: copyBtn };
+
+    if (isFocalDetail && slots.bar) {
+      return { mode: 'append', el: slots.bar };
+    }
 
     const bm = slots.bookmarkBtn;
     if (bm && slots.bar) {
@@ -129,7 +133,7 @@
           return;
         }
 
-        const target = findMountTarget(article, slots);
+        const target = findMountTarget(article, slots, isFocalDetail);
         if (!target) return;
 
         const iconSize = isFocalDetail ? '22.5px' : '18.75px';
@@ -146,6 +150,7 @@
           btn.style.border = 'none';
           btn.style.padding = '0';
           btn.style.marginLeft = isFocalDetail ? '8px' : '8px';
+          btn.style.alignSelf = 'center';
           btn.style.color = baseColor;
           btn.style.cursor = 'pointer';
           btn.style.transition = 'color 0.15s ease, opacity 0.15s ease';
@@ -241,9 +246,14 @@
           } else {
             target.el.appendChild(btn);
           }
+        } else if (target.mode === 'after' && target.el.nextElementSibling !== btn) {
+          target.el.after(btn);
+        } else if (target.mode === 'append' && btn.parentElement !== target.el) {
+          target.el.appendChild(btn);
         }
 
         // Keep live references fresh across virtual-scroll recycling
+        btn.setAttribute('data-xplus-tid', meta.tweetId);
         btn.__xplusBaseColor = baseColor;
         btn.__xplusLive = { meta, store, i18n, iconSize };
         if (!btn.__xplusDone && !btn.__xplusHovered && btn.style.color !== baseColor) {

@@ -149,7 +149,12 @@
     return false;
   }
 
-  function findMountTarget(slots) {
+  function findMountTarget(slots, isFocalDetail) {
+    // On focal detail pages, Bookmark and Share sit in separate top-level action slots;
+    // appending to slots.bar places XPlus tools neatly after Share at the far right.
+    if (isFocalDetail && slots.bar) {
+      return { mode: 'append', el: slots.bar };
+    }
     const bm = slots.bookmarkBtn;
     if (bm && slots.bar) {
       let group = bm;
@@ -181,7 +186,7 @@
           return;
         }
 
-        const target = findMountTarget(slots);
+        const target = findMountTarget(slots, isFocalDetail);
         if (!target) return;
 
         const iconSize = isFocalDetail ? '22.5px' : '18.75px';
@@ -197,7 +202,8 @@
           btn.style.background = 'transparent';
           btn.style.border = 'none';
           btn.style.padding = '0';
-          btn.style.marginLeft = isFocalDetail ? '8px' : '8px';
+          btn.style.marginLeft = isFocalDetail ? '6px' : '8px';
+          btn.style.alignSelf = 'center';
           btn.style.color = baseColor;
           btn.style.cursor = 'pointer';
           btn.style.transition = 'color 0.15s ease';
@@ -291,9 +297,14 @@
           } else {
             target.el.appendChild(btn);
           }
+        } else if (target.mode === 'append' && btn.parentElement !== target.el) {
+          target.el.appendChild(btn);
+        } else if (target.mode === 'after' && target.el.nextElementSibling !== btn) {
+          target.el.after(btn);
         }
 
         // Keep live metadata fresh across virtual-scroll DOM recycling
+        btn.setAttribute('data-xplus-tid', meta.tweetId);
         btn.__xplusBaseColor = baseColor;
         btn.__xplusLive = {
           meta,

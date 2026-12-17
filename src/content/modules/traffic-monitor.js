@@ -520,7 +520,7 @@
       });
     }
 
-    function upsertDeltaBadge(article, attrKey, anchorEl, deltaVal, liveData) {
+    function upsertDeltaBadge(article, attrKey, anchorEl, deltaVal, liveData, opts = {}) {
       const existing = article.querySelector(`[data-xplus="${attrKey}"]`);
       if (!anchorEl || !deltaVal || deltaVal <= 0) {
         if (existing) existing.remove();
@@ -528,6 +528,8 @@
       }
 
       const { delta, theme, dom, i18n } = liveData;
+      const isFocal = Boolean(opts.isFocalDetail);
+      const tweetId = opts.tweetId || '';
       const color = theme === 'light' ? 'rgb(0, 135, 90)' : 'rgb(0, 186, 124)';
       const text = `+${dom.formatCount(deltaVal)}`;
       const tip = i18n.t('trafficDeltaTip', {
@@ -545,23 +547,11 @@
         btn.style.background = 'transparent';
         btn.style.border = 'none';
         btn.style.padding = '0 2px';
-        btn.style.marginLeft =
-          attrKey === 'delta-views'
-            ? '2px'
-            : attrKey === 'delta-bookmark'
-              ? '-4px'
-              : attrKey === 'delta-repost'
-                ? '3px'
-                : '-1px';
-        btn.style.marginRight = attrKey === 'delta-bookmark' ? '6px' : '0px';
         btn.style.borderRadius = '4px';
         btn.style.fontFamily = FONT_STACK;
-        btn.style.fontSize = '10.5px';
-        btn.style.lineHeight = '16px';
         btn.style.fontWeight = '600';
         btn.style.fontVariantNumeric = 'tabular-nums';
         btn.style.position = 'relative';
-        btn.style.top = '1px';
         btn.style.whiteSpace = 'nowrap';
         btn.style.flexShrink = '0';
         btn.style.cursor = 'pointer';
@@ -601,6 +591,28 @@
         anchorEl.after(btn);
       }
 
+      if (tweetId) btn.setAttribute('data-xplus-tid', tweetId);
+      if (isFocal) {
+        btn.style.fontSize = attrKey === 'delta-views' ? '12px' : '11.5px';
+        btn.style.lineHeight = attrKey === 'delta-views' ? '20px' : '18px';
+        btn.style.top = '0px';
+        btn.style.marginLeft = attrKey === 'delta-views' ? '5px' : '3px';
+        btn.style.marginRight = '0px';
+      } else {
+        btn.style.fontSize = '10.5px';
+        btn.style.lineHeight = '16px';
+        btn.style.top = '1px';
+        btn.style.marginLeft =
+          attrKey === 'delta-views'
+            ? '2px'
+            : attrKey === 'delta-bookmark'
+              ? '-4px'
+              : attrKey === 'delta-repost'
+                ? '3px'
+                : '-1px';
+        btn.style.marginRight = attrKey === 'delta-bookmark' ? '6px' : '0px';
+      }
+
       btn.__xplusTrafficLive = liveData;
       if (btn.style.color !== color) btn.style.color = color;
       if (btn.textContent !== text) btn.textContent = text;
@@ -618,9 +630,9 @@
       order: 40,
 
       render(ctx) {
-        const { article, meta, rec, slots, theme, isFocalDetail, config, dom, i18n, trafficDB } = ctx;
+        const { article, meta, rec, slots, theme, isFocalDetail, focalMeta, config, dom, i18n, trafficDB } = ctx;
 
-        if (!config.enableTrafficMonitor || isFocalDetail || !rec || !meta || !trafficDB) {
+        if (!config.enableTrafficMonitor || !rec || !meta || !trafficDB) {
           removeArticleDeltas(article);
           return;
         }
@@ -644,12 +656,19 @@
         }
 
         const liveData = { delta, theme, dom, i18n };
-        const viewsLink = article.querySelector('[data-xplus-views]');
+        let viewsAnchor = null;
+        if (isFocalDetail) {
+          const fm = focalMeta || (typeof dom.findFocalMetaRow === 'function' ? dom.findFocalMetaRow(article, meta, slots) : null);
+          viewsAnchor = (fm && fm.viewsEl) || article.querySelector('[data-xplus="focal-views"]') || null;
+        } else {
+          viewsAnchor = article.querySelector('[data-xplus-views]');
+        }
 
-        upsertDeltaBadge(article, 'delta-repost', slots.retweetBtn, delta.dr, liveData);
-        upsertDeltaBadge(article, 'delta-like', slots.likeBtn, delta.dl, liveData);
-        upsertDeltaBadge(article, 'delta-views', viewsLink, delta.dv, liveData);
-        upsertDeltaBadge(article, 'delta-bookmark', slots.bookmarkBtn, delta.db, liveData);
+        const badgeOpts = { isFocalDetail, tweetId: meta.tweetId };
+        upsertDeltaBadge(article, 'delta-repost', slots.retweetBtn, delta.dr, liveData, badgeOpts);
+        upsertDeltaBadge(article, 'delta-like', slots.likeBtn, delta.dl, liveData, badgeOpts);
+        upsertDeltaBadge(article, 'delta-views', viewsAnchor, delta.dv, liveData, badgeOpts);
+        upsertDeltaBadge(article, 'delta-bookmark', slots.bookmarkBtn, delta.db, liveData, badgeOpts);
       },
 
       cleanup(root) {
