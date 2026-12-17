@@ -198,6 +198,10 @@ body {
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 
+.icon-btn[hidden] {
+  display: none !important;
+}
+
 .icon-btn:hover {
   color: var(--accent);
   background: var(--accent-soft);

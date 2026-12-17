@@ -1,17 +1,45 @@
 (() => {
   'use strict';
 
-  const ns = (typeof globalThis !== 'undefined' ? globalThis : window).__XPlusNS;
-  if (!ns || !ns.constants) return;
+  // Self-contained constants in ISOLATED world to avoid Chromium Issue 324096753
+  // (sharing the same JS file across ISOLATED and MAIN content_scripts breaks MAIN loading).
+  const STORAGE_KEY = 'xplus_config_v1';
+  const CONFIG_ATTR = 'data-xplus-cfg';
+  const CONFIG_EVENT = 'xplus:config-sync';
+  const RPC_MAGIC = 'xplus-rpc-v1';
+  const VIEWS_LAYOUTS = ['equal', 'left', 'right'];
+  const LANGUAGES = ['auto', 'en', 'zh'];
 
-  const {
-    STORAGE_KEY,
-    CONFIG_ATTR,
-    CONFIG_EVENT,
-    RPC_MAGIC,
-    DEFAULT_CONFIG,
-    sanitizeConfig
-  } = ns.constants;
+  const DEFAULT_CONFIG = {
+    enabled: true,
+    language: 'auto',
+    showViews: true,
+    viewsLayout: 'equal',
+    showBookmarks: true,
+    hideZeroBookmarks: true,
+    showEngagementRate: false,
+    showSource: true,
+    showFlags: true
+  };
+
+  function sanitizeConfig(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return {
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_CONFIG.enabled,
+      language: LANGUAGES.includes(src.language) ? src.language : DEFAULT_CONFIG.language,
+      showViews: typeof src.showViews === 'boolean' ? src.showViews : DEFAULT_CONFIG.showViews,
+      viewsLayout: VIEWS_LAYOUTS.includes(src.viewsLayout) ? src.viewsLayout : DEFAULT_CONFIG.viewsLayout,
+      showBookmarks: typeof src.showBookmarks === 'boolean' ? src.showBookmarks : DEFAULT_CONFIG.showBookmarks,
+      hideZeroBookmarks: typeof src.hideZeroBookmarks === 'boolean'
+        ? src.hideZeroBookmarks
+        : DEFAULT_CONFIG.hideZeroBookmarks,
+      showEngagementRate: typeof src.showEngagementRate === 'boolean'
+        ? src.showEngagementRate
+        : DEFAULT_CONFIG.showEngagementRate,
+      showSource: typeof src.showSource === 'boolean' ? src.showSource : DEFAULT_CONFIG.showSource,
+      showFlags: typeof src.showFlags === 'boolean' ? src.showFlags : DEFAULT_CONFIG.showFlags
+    };
+  }
 
   let latestConfig = sanitizeConfig(DEFAULT_CONFIG);
 
@@ -26,7 +54,6 @@
 
   function publishConfig(cfg) {
     if (writeConfigToDOM(cfg)) return;
-    // Fallback if documentElement is not mounted yet at document_start
     const onReady = () => {
       writeConfigToDOM(latestConfig);
     };
@@ -53,7 +80,7 @@
   let rpcSeq = 0;
   const pendingRpc = new Map();
 
-  function callMainWorld(type, payload, timeoutMs = 800) {
+  function callMainWorld(type, payload, timeoutMs = 1500) {
     return new Promise((resolve) => {
       const id = `xprpc_${Date.now()}_${++rpcSeq}`;
       const timer = setTimeout(() => {

@@ -57,7 +57,10 @@
         window.fetch = async function xplusFetch(...args) {
           const res = await origFetch.apply(this, args);
           try {
-            const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+            const input = args[0];
+            const url = typeof input === 'string'
+              ? input
+              : (input && (input.url || input.href)) || '';
             if (isTargetApiUrl(url)) {
               res
                 .clone()

@@ -25,7 +25,6 @@
     {
       "matches": ["https://x.com/*", "https://twitter.com/*"],
       "js": [
-        "src/shared/constants.js",
         "src/content/bridge.js"
       ],
       "run_at": "document_start",

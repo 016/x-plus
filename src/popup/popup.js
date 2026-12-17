@@ -9,6 +9,7 @@
 
   let config = sanitizeConfig(DEFAULT_CONFIG);
   let lastStats = null;
+  let lastRpcError = null;
   let activeTabId = null;
 
   const inputs = document.querySelectorAll('[data-k]');
@@ -78,7 +79,9 @@
     if (!lastStats) {
       statusBar.setAttribute('data-state', 'inactive');
       statusLabel.textContent = tr.t('statusInactive');
-      statusMetrics.textContent = '';
+      statusMetrics.textContent = lastRpcError
+        ? tr.t('statusBridgeError', { error: lastRpcError })
+        : '';
       if (refreshBtn) refreshBtn.hidden = true;
       return;
     }
@@ -118,13 +121,16 @@
       chrome.tabs.sendMessage(tab.id, { type: messageType }, (resp) => {
         if (chrome.runtime && chrome.runtime.lastError) {
           lastStats = null;
+          lastRpcError = null;
           renderStatusBar();
           return;
         }
         if (resp && resp.ok && resp.data) {
           lastStats = resp.data;
+          lastRpcError = null;
         } else {
           lastStats = null;
+          lastRpcError = (resp && resp.error) || 'no_response';
         }
         renderStatusBar();
       });

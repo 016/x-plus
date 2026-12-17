@@ -75,11 +75,32 @@ test('manifest.json references valid files, minimal permissions, and valid local
   }
   assert.ok(fs.existsSync(path.join(ROOT, manifest.action.default_popup)), 'Missing popup html');
 
-  // Verify all content scripts exist
+  // Verify all content scripts exist and ISOLATED/MAIN do not share JS files (Chromium #324096753)
+  const isolatedFiles = new Set();
+  const mainFiles = new Set();
   for (const cs of manifest.content_scripts) {
     for (const jsPath of cs.js) {
       assert.ok(fs.existsSync(path.join(ROOT, jsPath)), `Missing content script: ${jsPath}`);
+      if (cs.world === 'MAIN') mainFiles.add(jsPath);
+      else isolatedFiles.add(jsPath);
     }
+  }
+  for (const file of isolatedFiles) {
+    assert.equal(
+      mainFiles.has(file),
+      false,
+      `Content script ${file} must not be shared across ISOLATED and MAIN worlds (Chromium #324096753)`
+    );
+  }
+
+  // Verify bridge.js inline constants stay aligned with src/shared/constants.js
+  const bridgeSrc = fs.readFileSync(path.join(ROOT, 'src/content/bridge.js'), 'utf8');
+  assert.ok(bridgeSrc.includes(`'${constants.STORAGE_KEY}'`), 'bridge.js STORAGE_KEY mismatch');
+  assert.ok(bridgeSrc.includes(`'${constants.CONFIG_ATTR}'`), 'bridge.js CONFIG_ATTR mismatch');
+  assert.ok(bridgeSrc.includes(`'${constants.CONFIG_EVENT}'`), 'bridge.js CONFIG_EVENT mismatch');
+  assert.ok(bridgeSrc.includes(`'${constants.RPC_MAGIC}'`), 'bridge.js RPC_MAGIC mismatch');
+  for (const key of Object.keys(constants.DEFAULT_CONFIG)) {
+    assert.ok(bridgeSrc.includes(`${key}:`), `bridge.js missing DEFAULT_CONFIG key: ${key}`);
   }
 
   // Verify __MSG_*__ keys exist in both en and zh_CN locales

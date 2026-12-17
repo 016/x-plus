@@ -35,6 +35,7 @@
     let observer = null;
     let started = false;
     let booted = false;
+    let lastReduxScanAt = 0;
 
     function syncConfigFromDOM() {
       if (typeof document === 'undefined' || !document.documentElement) return false;
@@ -119,6 +120,14 @@
         if (!meta) continue;
 
         let rec = store.tweets.get(meta.tweetId);
+        if (!rec || rec.views === undefined || rec.bookmarks === undefined) {
+          const now = Date.now();
+          if (now - lastReduxScanAt > 3000) {
+            lastReduxScanAt = now;
+            sniffer.scanReduxStore();
+            rec = store.tweets.get(meta.tweetId);
+          }
+        }
         if (!rec || rec.views === undefined || rec.bookmarks === undefined) {
           sniffer.scanArticleFiber(article);
           rec = store.tweets.get(meta.tweetId);
@@ -360,11 +369,17 @@
   root.__XPlusNS.kernelFactory = exported;
 
   // Create singleton kernel immediately in browser MAIN world so sniffer hooks at document_start
-  if (typeof window !== 'undefined' && root.__XPlusNS.constants && root.__XPlusNS.sniffer && !window.XPlus) {
-    const kernel = createKernel(root.__XPlusNS);
-    kernel.initEarly();
-    root.__XPlusNS.kernel = kernel;
-    window.XPlus = kernel.publicApi;
+  if (typeof window !== 'undefined' && !window.XPlus) {
+    const required = ['constants', 'i18n', 'events', 'store', 'extractor', 'sniffer', 'dom'];
+    const missing = required.filter((k) => !root.__XPlusNS[k]);
+    if (missing.length === 0) {
+      const kernel = createKernel(root.__XPlusNS);
+      kernel.initEarly();
+      root.__XPlusNS.kernel = kernel;
+      window.XPlus = kernel.publicApi;
+    } else if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+      console.warn('[XPlus] Kernel boot skipped, missing modules:', missing.join(', '));
+    }
   }
 
   if (typeof module !== 'undefined' && module.exports) {
