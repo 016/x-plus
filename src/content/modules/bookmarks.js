@@ -49,6 +49,8 @@
           badge.style.lineHeight = '16px';
           badge.style.fontWeight = '400';
           badge.style.fontVariantNumeric = 'tabular-nums';
+          badge.style.position = 'relative';
+          badge.style.top = '1px';
           badge.style.whiteSpace = 'nowrap';
           inner.appendChild(badge);
         }

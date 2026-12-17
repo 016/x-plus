@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "short_name": "XPlus",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "__MSG_extDescription__",
   "homepage_url": "https://github.com/016/x-plus",
   "default_locale": "en",
@@ -44,7 +44,9 @@
         "src/content/core/kernel.js",
         "src/content/modules/views.js",
         "src/content/modules/bookmarks.js",
+        "src/content/modules/signals.js",
         "src/content/modules/header-meta.js",
+        "src/content/modules/copy-markdown.js",
         "src/content/bootstrap.js"
       ],
       "run_at": "document_start",

@@ -45,6 +45,7 @@
           link.style.color = baseColor;
           link.style.display = 'inline-flex';
           link.style.alignItems = 'center';
+          link.style.minHeight = '20px';
           link.style.textDecoration = 'none';
           link.style.fontFamily = FONT_STACK;
           link.style.fontSize = '13px';
@@ -59,6 +60,7 @@
           iconWrap.style.display = 'inline-flex';
           iconWrap.style.alignItems = 'center';
           iconWrap.style.justifyContent = 'center';
+          iconWrap.style.height = '20px';
 
           const halo = document.createElement('span');
           halo.setAttribute('data-xplus-halo', '1');
@@ -76,6 +78,8 @@
           const textSpan = document.createElement('span');
           textSpan.setAttribute('data-xplus-views-text', '1');
           textSpan.style.paddingLeft = '4px';
+          textSpan.style.position = 'relative';
+          textSpan.style.top = '1px';
           textSpan.style.whiteSpace = 'nowrap';
 
           link.appendChild(iconWrap);

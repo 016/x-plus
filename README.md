@@ -27,16 +27,18 @@
 
 ---
 
-## Features in v0.1.0
+## Features in v0.2.0
 
 | Module | Default | Description |
 | :--- | :---: | :--- |
 | **Timeline View Counts** | ON | Restores the Views icon & count in 4-column equal alignment (`equal` / `left` / `right`); clicking opens `/analytics`; hovering shows exact count + ER%. |
 | **Bookmark Counts** | ON | Injects bookmark count beside X's native bookmark button with instant optimistic `+1 / -1` updates on click; hides `0` by default to match native counters. |
 | **Engagement Rate (ER%)** | Hover | Calculated as `(likes + replies + retweets + quotes + bookmarks) / views × 100%`; always visible in the Views hover tooltip, with an optional inline display toggle. |
-| **Client Source** | ON | Displays the posting client (`Web`, `iPhone`, `Studio`, etc.) beside the timestamp whenever provided by X. |
-| **Edit & Sensitive Flags** | ON | Marks edited posts (`✎N`) and `possibly_sensitive` flags (`⚠ Sensitive`) for quick creator diagnostics. |
-| **Live Popup Status** | ON | Toolbar popup featuring a master power toggle, EN/中文 switcher, and live cached post/author counts via zero-permission cross-world RPC. |
+| **High-Save & Breakout Signals** | ON | Surfaces subtle badges for high-utility posts (`BM/Like ≥ 30%`) and algorithmic breakouts (`Views/Followers ≥ 5x`) with small-sample noise guards. |
+| **Quote vs Repost Split** | ON | Displays a compact, language-neutral quote tag (`(N)`) beside reposts and a full total/repost/quote breakdown on hover. |
+| **One-Click Copy Markdown** | ON | Copies untruncated `note_tweet` full text (without clicking `Show more`), metrics snapshot, quoted tweet, and lossless `?name=orig` / HD MP4 links. |
+| **Exact Timestamp / Source / Flags** | Mixed | Optional exact timestamp (`MM-DD HH:mm`), client source (when provided by X), edit count (`✎N`), and `possibly_sensitive` warning flags. |
+| **Live Popup & Diagnostic Log** | ON | Toolbar popup with master switch, EN/中文 switcher, live cache counts, and one-click Markdown diagnostic report copy. |
 
 ---
 
@@ -72,7 +74,7 @@ Run the zero-dependency unit test suite (Node.js 18+):
 node --test tests/*.test.mjs
 ```
 
-Build a clean Chrome Web Store release archive (`dist/x-plus-v0.1.0.zip`):
+Build a clean Chrome Web Store release archive (`dist/x-plus-v0.2.0.zip`):
 
 ```bash
 ./scripts/pack.sh

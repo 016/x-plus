@@ -5,6 +5,57 @@
     'TwitterChirp,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
   const SENSITIVE_COLOR = 'rgb(245, 158, 11)';
 
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  /**
+   * Format exact post timestamp cleanly (same-year compact MM-DD HH:mm, else YYYY-MM-DD HH:mm).
+   * @param {number} ms
+   * @param {number} [nowYear]
+   */
+  function formatExactTimestamp(ms, nowYear = new Date().getFullYear()) {
+    if (!Number.isFinite(ms)) return null;
+    const d = new Date(ms);
+    const yyyy = d.getFullYear();
+    const mm = pad2(d.getMonth() + 1);
+    const dd = pad2(d.getDate());
+    const hh = pad2(d.getHours());
+    const mi = pad2(d.getMinutes());
+    const ss = pad2(d.getSeconds());
+    return {
+      short: yyyy === nowYear ? `${mm}-${dd} ${hh}:${mi}` : `${yyyy}-${mm}-${dd} ${hh}:${mi}`,
+      full: `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`
+    };
+  }
+
+  function restoreNativeTime(timeLink, timeEl) {
+    if (timeEl && timeEl.getAttribute('data-xplus-time-hidden') === '1') {
+      timeEl.style.display = '';
+      timeEl.removeAttribute('data-xplus-time-hidden');
+    }
+    if (timeLink) {
+      const exactSpan = timeLink.querySelector('[data-xplus="exact-time"]');
+      if (exactSpan) exactSpan.remove();
+    }
+  }
+
+  function getHeaderTypography(timeLink) {
+    if (typeof window !== 'undefined' && timeLink && typeof window.getComputedStyle === 'function') {
+      const cs = window.getComputedStyle(timeLink);
+      return {
+        fontSize: cs.fontSize || '15px',
+        lineHeight: cs.lineHeight || '20px',
+        fontFamily: cs.fontFamily || FONT_STACK
+      };
+    }
+    return {
+      fontSize: '15px',
+      lineHeight: '20px',
+      fontFamily: FONT_STACK
+    };
+  }
+
   function createHeaderMetaModule() {
     return {
       id: 'headerMeta',
@@ -12,15 +63,66 @@
 
       render(ctx) {
         const { article, meta, rec, baseColor, config, i18n } = ctx;
-        const existing = article.querySelector('[data-xplus="header-meta"]');
+        const existingMeta = article.querySelector('[data-xplus="header-meta"]');
 
-        if (!meta.timeLink || !rec) {
-          if (existing) existing.remove();
+        if (!meta.timeLink) {
+          if (existingMeta) existingMeta.remove();
           return;
         }
 
+        const typo = getHeaderTypography(meta.timeLink);
         const items = [];
-        if (config.showSource && rec.source) {
+
+        // Exact timestamp: either replace native relative <time> cleanly in-place, or append beside it
+        const tsMs =
+          (rec && typeof rec.createdAtMs === 'number' ? rec.createdAtMs : NaN) ||
+          (meta.timeEl && typeof meta.timeEl.getAttribute === 'function'
+            ? Date.parse(meta.timeEl.getAttribute('datetime') || '')
+            : NaN);
+        const formattedTime = config.showExactTime ? formatExactTimestamp(tsMs) : null;
+
+        if (formattedTime && config.replaceRelativeTime && meta.timeEl) {
+          if (meta.timeEl.getAttribute('data-xplus-time-hidden') !== '1') {
+            meta.timeEl.style.display = 'none';
+            meta.timeEl.setAttribute('data-xplus-time-hidden', '1');
+          }
+          let exactSpan = meta.timeLink.querySelector('[data-xplus="exact-time"]');
+          if (!exactSpan) {
+            exactSpan = document.createElement('span');
+            exactSpan.setAttribute('data-xplus', 'exact-time');
+            exactSpan.style.display = 'inline-block';
+            exactSpan.style.fontFamily = typo.fontFamily;
+            exactSpan.style.fontSize = '12.5px';
+            exactSpan.style.lineHeight = '16px';
+            exactSpan.style.letterSpacing = '-0.01em';
+            exactSpan.style.color = 'inherit';
+            exactSpan.style.opacity = '0.86';
+            exactSpan.style.verticalAlign = 'baseline';
+            exactSpan.style.position = 'relative';
+            exactSpan.style.top = '1px';
+            exactSpan.style.fontVariantNumeric = 'tabular-nums';
+            exactSpan.style.whiteSpace = 'nowrap';
+            meta.timeEl.after(exactSpan);
+          }
+          if (exactSpan.textContent !== formattedTime.short) {
+            exactSpan.textContent = formattedTime.short;
+          }
+          if (exactSpan.getAttribute('title') !== formattedTime.full) {
+            exactSpan.setAttribute('title', formattedTime.full);
+          }
+        } else {
+          restoreNativeTime(meta.timeLink, meta.timeEl);
+          if (formattedTime) {
+            items.push({
+              key: `ts:${formattedTime.short}`,
+              text: formattedTime.short,
+              title: formattedTime.full,
+              accent: false
+            });
+          }
+        }
+
+        if (config.showSource && rec && rec.source) {
           items.push({
             key: `src:${rec.source}`,
             text: rec.source,
@@ -28,7 +130,8 @@
             accent: false
           });
         }
-        if (config.showFlags) {
+
+        if (config.showFlags && rec) {
           if (typeof rec.editCount === 'number' && rec.editCount > 0) {
             items.push({
               key: `edit:${rec.editCount}`,
@@ -48,23 +151,28 @@
         }
 
         if (items.length === 0) {
-          if (existing) existing.remove();
+          if (existingMeta) existingMeta.remove();
           return;
         }
 
         const signature = items.map((item) => item.key).join('|');
-        let container = existing;
+        let container = existingMeta;
 
         if (!container) {
           container = document.createElement('span');
           container.setAttribute('data-xplus', 'header-meta');
           container.style.display = 'inline-flex';
-          container.style.alignItems = 'center';
+          container.style.alignItems = 'baseline';
           container.style.gap = '4px';
           container.style.marginLeft = '4px';
-          container.style.fontFamily = FONT_STACK;
-          container.style.fontSize = '13px';
+          container.style.fontFamily = typo.fontFamily;
+          container.style.fontSize = '12.5px';
           container.style.lineHeight = '16px';
+          container.style.letterSpacing = '-0.01em';
+          container.style.opacity = '0.86';
+          container.style.position = 'relative';
+          container.style.top = '1px';
+          container.style.fontVariantNumeric = 'tabular-nums';
           container.style.whiteSpace = 'nowrap';
           container.style.flexShrink = '0';
           meta.timeLink.after(container);
@@ -99,11 +207,19 @@
       cleanup(root) {
         if (!root || typeof root.querySelectorAll !== 'function') return;
         root.querySelectorAll('[data-xplus="header-meta"]').forEach((el) => el.remove());
+        root.querySelectorAll('[data-xplus="exact-time"]').forEach((el) => el.remove());
+        root.querySelectorAll('[data-xplus-time-hidden="1"]').forEach((el) => {
+          el.style.display = '';
+          el.removeAttribute('data-xplus-time-hidden');
+        });
       }
     };
   }
 
-  const exported = Object.freeze({ createHeaderMetaModule });
+  const exported = Object.freeze({
+    createHeaderMetaModule,
+    formatExactTimestamp
+  });
 
   const root = typeof globalThis !== 'undefined' ? globalThis : window;
   root.__XPlusNS = root.__XPlusNS || {};

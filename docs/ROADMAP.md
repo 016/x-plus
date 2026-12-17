@@ -6,35 +6,25 @@ XPlus follows a **zero-extra-API, modular foundation** philosophy: keep the core
 
 ---
 
-## v0.1.0 — Foundation & Core Metrics (Current)
+## v0.1.0 — Foundation & Core Metrics (Shipped)
 
-- **Micro-Kernel Foundation**
-  - Zero-build multi-file MV3 dual-world architecture (`ISOLATED` bridge + `MAIN` micro-kernel)
-  - Full zero-API entity extractor (GraphQL + Redux + React Fiber) with bounded LRU store
-  - Event bus (`tweet:ingested`, `user:ingested`, `config:changed`) & module registry (`registerModule`)
-  - Zero-extra-permission bidirectional Popup ↔ Page status RPC
-- **Built-in Modules**
-  - Timeline Views restoration (`equal` / `left` / `right` alignment + hover exact count & ER%)
-  - In-place Bookmark count with optimistic `+1 / -1` and hide-zero toggle
-  - Optional inline ER% badge
-  - Client Source (`Web`, `iPhone`, `Studio`, etc.) + Edit count (`✎N`) + Sensitive flag (`⚠`)
-- **Popup & Localization**
-  - Lights-Out UI with master switch, live tab capture status, and EN / 中文 switching
+- **Micro-Kernel Foundation**: MV3 dual-world architecture, passive GraphQL/Redux/Fiber extractor, bounded LRU store, event bus, module registry (`registerModule`), ring-buffer diagnostic logger, and zero-permission bidirectional Popup RPC.
+- **Built-in Modules**: Timeline Views restoration, in-place Bookmarks with optimistic `+1 / -1`, optional inline ER%, Client Source, and Edit/Sensitive flags.
 
 ---
 
-## v0.2.0 — Insights & Creator Workflow
+## v0.2.0 — Signals & Creator Workflow (Current — v0.2a Shipped)
 
-1. **Client-Side Local Traffic Delta Monitor (Passive, IndexedDB)**
-   - Subscribes to `tweet:ingested` and writes compact `{ t, v, l, b }` snapshots (~35 bytes/sample) with per-post debouncing (e.g. min 10-minute interval) and daily/48h TTL cleanup (~0.3–1.5 MB typical footprint).
-   - When revisiting or refreshing a post, displays an inline delta badge (e.g., `+1.2K / 2h`) and a hover popover showing views/likes/bookmarks growth over time.
-2. **High-Signal Indicators**
-   - **Bookmark-to-Like Ratio**: Highlights high-utility posts readers quietly bookmark.
-   - **Breakout Multiplier (`Views / Followers`)**: Surfaces small-account posts breaking out algorithmically.
-   - **Quote vs Pure Retweet Breakdown**: Distinguishes debate/commentary-heavy posts from plain reposts.
-3. **One-Click Clean Markdown Copy (Without Expanding)**
-   - Copies full untruncated `note_tweet` text (even while collapsed), author metadata, exact timestamp, live metrics snapshot, and lossless `?name=orig` image URLs directly to clipboard for AI workflows or note-taking.
-   - Optional setting to auto-expand long posts on scroll (distinct from X's native manual `Show more`).
+- [x] **High-Signal Indicators**: Bookmark-to-Like ratio (`≥ 30%`) and Breakout reach multiplier (`Views / Followers ≥ 5x`) with small-sample noise guards.
+- [x] **Quote vs Pure Retweet Split**: Compact, language-neutral inline quote tag (`(N)`) and hover total/repost/quote breakdown on native repost buttons.
+- [x] **One-Click Clean Markdown Copy (Without Expanding)**: Copies full untruncated `note_tweet` text, metrics snapshot, quoted tweet context, and lossless `?name=orig` / HD MP4 links.
+- [x] **Optional Exact Timestamp**: Compact `MM-DD HH:mm` / `YYYY-MM-DD HH:mm` display beside relative time.
+
+### Next Up — v0.2b: Client-Side Local Traffic Delta Monitor (Passive, IndexedDB)
+
+- [ ] Subscribe to `tweet:ingested` and persist compact `{ t, v, l, b }` snapshots (~35 bytes/sample) with per-post debouncing (e.g. 10-minute min interval) and daily/48h TTL cleanup (~0.3–1.5 MB typical footprint).
+- [ ] Display inline growth delta badges (e.g. `+1.2K / 2h`) when revisiting posts plus a hover popover showing views/likes/bookmarks trends over time.
+- [ ] Show local snapshot cache stats and a one-click clear button in Popup.
 
 ---
 
@@ -49,6 +39,12 @@ XPlus follows a **zero-extra-API, modular foundation** philosophy: keep the core
 3. **Feed Declutter**
    - Optional dimming/collapsing of `Ad` promoted cards (`isPromoted`).
    - Optional toggle to hide rarely used action-bar items (such as the Grok icon) to reclaim horizontal space.
+
+---
+
+## v0.9.0 — Rich Formatted Hover Popovers & Visual Polish (Planned)
+
+- **Formatted Hover Experience**: Replace raw browser `title` tooltips with custom formatted hover popovers — evaluate unified full-post summary card popover (all metrics, ratios, trends & metadata in one view) vs tailored per-item micro-popovers.
 
 ---
 

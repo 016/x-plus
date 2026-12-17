@@ -18,6 +18,11 @@
     showBookmarks: true,
     hideZeroBookmarks: true,
     showEngagementRate: false,
+    showSignals: true,
+    showQuoteSplit: true,
+    showCopyMarkdown: true,
+    showExactTime: false,
+    replaceRelativeTime: true,
     showSource: true,
     showFlags: true
   };
@@ -36,6 +41,21 @@
       showEngagementRate: typeof src.showEngagementRate === 'boolean'
         ? src.showEngagementRate
         : DEFAULT_CONFIG.showEngagementRate,
+      showSignals: typeof src.showSignals === 'boolean'
+        ? src.showSignals
+        : DEFAULT_CONFIG.showSignals,
+      showQuoteSplit: typeof src.showQuoteSplit === 'boolean'
+        ? src.showQuoteSplit
+        : DEFAULT_CONFIG.showQuoteSplit,
+      showCopyMarkdown: typeof src.showCopyMarkdown === 'boolean'
+        ? src.showCopyMarkdown
+        : DEFAULT_CONFIG.showCopyMarkdown,
+      showExactTime: typeof src.showExactTime === 'boolean'
+        ? src.showExactTime
+        : DEFAULT_CONFIG.showExactTime,
+      replaceRelativeTime: typeof src.replaceRelativeTime === 'boolean'
+        ? src.replaceRelativeTime
+        : DEFAULT_CONFIG.replaceRelativeTime,
       showSource: typeof src.showSource === 'boolean' ? src.showSource : DEFAULT_CONFIG.showSource,
       showFlags: typeof src.showFlags === 'boolean' ? src.showFlags : DEFAULT_CONFIG.showFlags
     };

@@ -184,10 +184,10 @@ test('kernel exportReport produces clean Markdown and JSON diagnostic reports', 
   kernel.registerModule({ id: 'views', order: 10, render() {} });
 
   const md = kernel.publicApi.exportReport('markdown');
-  assert.ok(md.includes('# XPlus Diagnostic Report (v0.1.0)'));
+  assert.ok(md.includes(`# XPlus Diagnostic Report (v${constants.VERSION})`));
   assert.ok(md.includes('## Field Coverage'));
   assert.ok(md.includes('## Recent Logs'));
-  assert.ok(md.includes('Init early v0.1.0'));
+  assert.ok(md.includes(`Init early v${constants.VERSION}`));
 
   const parsed = JSON.parse(kernel.publicApi.exportReport('json'));
   assert.equal(parsed.version, constants.VERSION);

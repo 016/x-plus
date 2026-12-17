@@ -21,6 +21,11 @@ test('DEFAULT_CONFIG matches restrained native defaults', () => {
   assert.equal(d.showBookmarks, true);
   assert.equal(d.hideZeroBookmarks, true);
   assert.equal(d.showEngagementRate, false);
+  assert.equal(d.showSignals, true);
+  assert.equal(d.showQuoteSplit, true);
+  assert.equal(d.showCopyMarkdown, true);
+  assert.equal(d.showExactTime, false);
+  assert.equal(d.replaceRelativeTime, true);
   assert.equal(d.showSource, true);
   assert.equal(d.showFlags, true);
 });
@@ -101,6 +106,15 @@ test('manifest.json references valid files, minimal permissions, and valid local
   assert.ok(bridgeSrc.includes(`'${constants.RPC_MAGIC}'`), 'bridge.js RPC_MAGIC mismatch');
   for (const key of Object.keys(constants.DEFAULT_CONFIG)) {
     assert.ok(bridgeSrc.includes(`${key}:`), `bridge.js missing DEFAULT_CONFIG key: ${key}`);
+  }
+
+  // Verify every data-k control in popup.html maps to a real DEFAULT_CONFIG key
+  const popupHtml = fs.readFileSync(path.join(ROOT, 'src/popup/popup.html'), 'utf8');
+  for (const match of popupHtml.matchAll(/data-k="([^"]+)"/g)) {
+    assert.ok(
+      Object.prototype.hasOwnProperty.call(constants.DEFAULT_CONFIG, match[1]),
+      `popup.html references unknown config key: ${match[1]}`
+    );
   }
 
   // Verify __MSG_*__ keys exist in both en and zh_CN locales

@@ -13,7 +13,7 @@
       <div class="brand-text">
         <div class="title-row">
           <h1>XPlus</h1>
-          <span class="ver" id="version-badge">v0.1.0</span>
+          <span class="ver" id="version-badge">v0.2.0</span>
         </div>
         <p data-i18n="subtitle">Open Enhancement Hub for X</p>
       </div>
@@ -109,7 +109,66 @@
     </section>
 
     <section class="group">
+      <h2 class="group-title" data-i18n="sectionSignals">Signals &amp; Workflow</h2>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showSignals">High-Save &amp; Breakout Signals</span>
+          <span class="row-desc" data-i18n="showSignalsDesc">Highlight BM/Like ≥ 30% &amp; Views/Followers ≥ 5x</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showSignals">
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showQuoteSplit">Quote vs Repost Split</span>
+          <span class="row-desc" data-i18n="showQuoteSplitDesc">Show quote count beside repost &amp; split tooltip</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showQuoteSplit">
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showCopyMarkdown">One-Click Copy Markdown</span>
+          <span class="row-desc" data-i18n="showCopyMarkdownDesc">Copy full note text, metrics &amp; orig media links</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showCopyMarkdown">
+          <span class="slider"></span>
+        </span>
+      </label>
+    </section>
+
+    <section class="group">
       <h2 class="group-title" data-i18n="sectionMeta">Post Metadata</h2>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showExactTime">Show Exact Timestamp</span>
+          <span class="row-desc" data-i18n="showExactTimeDesc">Display exact post time (MM-DD HH:mm)</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showExactTime">
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <label class="row row-sub" data-dep="showExactTime">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="replaceRelativeTime">Replace Native Relative Time</span>
+          <span class="row-desc" data-i18n="replaceRelativeTimeDesc">Hide X relative time to avoid duplicate timestamps</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="replaceRelativeTime">
+          <span class="slider"></span>
+        </span>
+      </label>
 
       <label class="row">
         <div class="row-copy">
