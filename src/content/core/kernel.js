@@ -76,6 +76,7 @@
       modules.set(String(mod.id), {
         id: String(mod.id),
         order: typeof mod.order === 'number' ? mod.order : 100,
+        supportsUnlinkedAds: Boolean(mod.supportsUnlinkedAds),
         render: mod.render,
         cleanup: typeof mod.cleanup === 'function' ? mod.cleanup : null
       });
@@ -134,7 +135,37 @@
 
       for (const article of articles) {
         const meta = dom.getTweetMeta(article);
-        if (!meta) continue;
+        if (!meta) {
+          if (dom.isAdArticle(article)) {
+            const adSlots = dom.findActionSlots(article);
+            const adBaseColor = adSlots ? dom.getMutedColor(adSlots.replyBtn) : 'rgb(113, 118, 123)';
+            const adCtx = {
+              article,
+              meta: null,
+              rec: null,
+              author: undefined,
+              slots: adSlots,
+              baseColor: adBaseColor,
+              theme,
+              isAd: true,
+              isFocalDetail: false,
+              config,
+              store,
+              dom,
+              i18n: translator
+            };
+            for (const mod of orderedModules) {
+              if (!mod.supportsUnlinkedAds) continue;
+              try {
+                mod.render(adCtx);
+              } catch (err) {
+                logger.error('module', `${mod.id} render failed`, err && err.message ? err.message : String(err));
+              }
+            }
+            processedCount++;
+          }
+          continue;
+        }
 
         let rec = store.tweets.get(meta.tweetId);
         let author = rec ? store.getAuthorForTweet(rec) : undefined;
@@ -164,6 +195,7 @@
 
         const baseColor = dom.getMutedColor(slots.replyBtn);
         const isFocalDetail = dom.isFocalDetailTweet(article, meta, slots);
+        const isAd = Boolean((rec && rec.isPromoted) || dom.isAdArticle(article));
 
         const ctx = {
           article,
@@ -173,6 +205,7 @@
           slots,
           baseColor,
           theme,
+          isAd,
           isFocalDetail,
           config,
           store,
@@ -245,6 +278,9 @@
               content: exportReport(fmt),
               status: getStatus()
             };
+          } else if (msg.type === 'export-dataset') {
+            const fmt = msg.payload && msg.payload.format === 'json' ? 'json' : 'csv';
+            data = exportDataset(fmt);
           } else {
             ok = false;
             error = 'unknown_rpc_type';
@@ -434,6 +470,152 @@
       return text;
     }
 
+    function csvCell(val, neutralizeFormula = false) {
+      if (val === undefined || val === null) return '';
+      let s = String(val);
+      if (neutralizeFormula && /^[=+\-@\t\r]/.test(s)) {
+        s = `'${s}`;
+      }
+      if (/[",\n\r]/.test(s)) {
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+      return s;
+    }
+
+    function buildTimestampTag() {
+      const d = new Date();
+      const p2 = (n) => String(n).padStart(2, '0');
+      const p3 = (n) => String(n).padStart(3, '0');
+      return `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}-${p3(d.getMilliseconds())}`;
+    }
+
+    /**
+     * Export all cached tweets in the current session as CSV (UTF-8 BOM) or JSON.
+     * @param {'csv' | 'json'} [format='csv']
+     */
+    function exportDataset(format = 'csv') {
+      const records = Array.from(store.tweets.values()).sort(
+        (a, b) => (b.createdAtMs || b.lastUpdatedAt || 0) - (a.createdAtMs || a.lastUpdatedAt || 0)
+      );
+
+      const rows = records.map((t) => {
+        const u = t.authorId ? (store.users.peek(t.authorId) || {}) : {};
+        const { rate } = dom.calculateEngagement(t);
+        const saveRatioPct =
+          typeof t.likes === 'number' && t.likes > 0 && typeof t.bookmarks === 'number'
+            ? Number(((t.bookmarks / t.likes) * 100).toFixed(1))
+            : null;
+        const breakoutMult =
+          typeof u.followers === 'number' && u.followers > 0 && typeof t.views === 'number'
+            ? Number((t.views / u.followers).toFixed(2))
+            : null;
+        const handle = u.screenName || '';
+        const url = handle
+          ? `https://x.com/${handle}/status/${t.id}`
+          : `https://x.com/i/status/${t.id}`;
+        const mediaUrls = Array.isArray(t.media)
+          ? t.media.map((m) => m.bestMp4 || m.origUrl).filter(Boolean)
+          : [];
+
+        return {
+          tweetId: t.id,
+          author: handle,
+          authorName: u.name || '',
+          followers: u.followers ?? null,
+          accountCreated: u.createdAtMs ? new Date(u.createdAtMs).toISOString().slice(0, 10) : '',
+          createdAt: t.createdAtMs ? new Date(t.createdAtMs).toISOString() : '',
+          views: t.views ?? null,
+          likes: t.likes ?? null,
+          replies: t.replies ?? null,
+          retweets: t.retweets ?? null,
+          quotes: t.quotes ?? null,
+          bookmarks: t.bookmarks ?? null,
+          erPct: rate !== null ? Number(rate.toFixed(2)) : null,
+          saveRatioPct,
+          breakoutMult,
+          isPromoted: Boolean(t.isPromoted),
+          url,
+          text: t.noteFullText || t.fullText || '',
+          mediaUrls
+        };
+      });
+
+      const stamp = buildTimestampTag();
+      if (format === 'json') {
+        return {
+          format: 'json',
+          count: rows.length,
+          filename: `xplus-tweets-${stamp}.json`,
+          mimeType: 'application/json;charset=utf-8',
+          content: JSON.stringify(
+            {
+              exportedAt: new Date().toISOString(),
+              version: constants.VERSION,
+              count: rows.length,
+              tweets: rows
+            },
+            null,
+            2
+          )
+        };
+      }
+
+      const headers = [
+        'tweetId',
+        'author',
+        'authorName',
+        'followers',
+        'accountCreated',
+        'createdAt',
+        'views',
+        'likes',
+        'replies',
+        'retweets',
+        'quotes',
+        'bookmarks',
+        'erPct',
+        'saveRatioPct',
+        'breakoutMult',
+        'isPromoted',
+        'url',
+        'text',
+        'mediaUrls'
+      ];
+
+      const csvLines = [headers.join(',')];
+      for (const r of rows) {
+        csvLines.push([
+          csvCell(r.tweetId),
+          csvCell(r.author),
+          csvCell(r.authorName, true),
+          csvCell(r.followers),
+          csvCell(r.accountCreated),
+          csvCell(r.createdAt),
+          csvCell(r.views),
+          csvCell(r.likes),
+          csvCell(r.replies),
+          csvCell(r.retweets),
+          csvCell(r.quotes),
+          csvCell(r.bookmarks),
+          csvCell(r.erPct),
+          csvCell(r.saveRatioPct),
+          csvCell(r.breakoutMult),
+          csvCell(r.isPromoted),
+          csvCell(r.url),
+          csvCell(r.text, true),
+          csvCell(r.mediaUrls.join(' | '))
+        ].join(','));
+      }
+
+      return {
+        format: 'csv',
+        count: rows.length,
+        filename: `xplus-tweets-${stamp}.csv`,
+        mimeType: 'text/csv;charset=utf-8',
+        content: `\uFEFF${csvLines.join('\r\n')}`
+      };
+    }
+
     /**
      * Developer console diagnostic: inspect visible tweets as table, markdown, or json.
      * @param {'table' | 'markdown' | 'json'} [format='table']
@@ -524,6 +706,7 @@
       inspectPage,
       exportReport,
       copyReport,
+      exportDataset,
       logs: {
         get: (limit) => logger.getEntries(limit),
         text: (limit) => logger.formatText(limit),

@@ -21,10 +21,14 @@
     showSignals: true,
     showQuoteSplit: true,
     showCopyMarkdown: true,
+    showMediaDownload: true,
     showExactTime: false,
     replaceRelativeTime: true,
+    showAuthorBadge: false,
     showSource: true,
-    showFlags: true
+    showFlags: true,
+    collapseAds: false,
+    hideGrokButton: false
   };
 
   function sanitizeConfig(raw) {
@@ -50,14 +54,24 @@
       showCopyMarkdown: typeof src.showCopyMarkdown === 'boolean'
         ? src.showCopyMarkdown
         : DEFAULT_CONFIG.showCopyMarkdown,
+      showMediaDownload: typeof src.showMediaDownload === 'boolean'
+        ? src.showMediaDownload
+        : DEFAULT_CONFIG.showMediaDownload,
       showExactTime: typeof src.showExactTime === 'boolean'
         ? src.showExactTime
         : DEFAULT_CONFIG.showExactTime,
       replaceRelativeTime: typeof src.replaceRelativeTime === 'boolean'
         ? src.replaceRelativeTime
         : DEFAULT_CONFIG.replaceRelativeTime,
+      showAuthorBadge: typeof src.showAuthorBadge === 'boolean'
+        ? src.showAuthorBadge
+        : DEFAULT_CONFIG.showAuthorBadge,
       showSource: typeof src.showSource === 'boolean' ? src.showSource : DEFAULT_CONFIG.showSource,
-      showFlags: typeof src.showFlags === 'boolean' ? src.showFlags : DEFAULT_CONFIG.showFlags
+      showFlags: typeof src.showFlags === 'boolean' ? src.showFlags : DEFAULT_CONFIG.showFlags,
+      collapseAds: typeof src.collapseAds === 'boolean' ? src.collapseAds : DEFAULT_CONFIG.collapseAds,
+      hideGrokButton: typeof src.hideGrokButton === 'boolean'
+        ? src.hideGrokButton
+        : DEFAULT_CONFIG.hideGrokButton
     };
   }
 
@@ -156,6 +170,10 @@
     }
     if (message.type === 'xplus:export-report') {
       callMainWorld('export-report', message.payload).then(sendResponse);
+      return true;
+    }
+    if (message.type === 'xplus:export-dataset') {
+      callMainWorld('export-dataset', message.payload).then(sendResponse);
       return true;
     }
     return false;

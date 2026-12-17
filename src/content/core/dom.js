@@ -3,6 +3,7 @@
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const STATUS_HREF_RE = /\/([A-Za-z0-9_]+)\/status\/(\d+)/;
+  const AD_LABELS = new Set(['ad', 'promoted', '广告', '推广', '廣告', '推廣']);
 
   const compactFmt = new Intl.NumberFormat('en-US', {
     notation: 'compact',
@@ -68,6 +69,38 @@
         return true;
       }
       curr = curr.parentElement;
+    }
+    return false;
+  }
+
+  /**
+   * Detect whether a tweet article is a promoted Ad card (DOM fallback for unlinked Ads).
+   * Note: Do NOT match `[data-testid="placementTracking"]` because X wraps regular organic
+   * video players in `placementTracking` as well. Organic tweets always carry a header `<time>`
+   * permalink, whereas Promoted Ad cards omit `<time>` and show a standalone `Ad`/`广告` label.
+   * @param {Element} article
+   */
+  function isAdArticle(article) {
+    if (!article || typeof article.querySelector !== 'function') return false;
+
+    // Organic posts (including organic video posts) have a header status <time> link
+    const statusLinks = article.querySelectorAll('a[href*="/status/"]');
+    for (const link of statusLinks) {
+      if (typeof link.closest === 'function' && link.closest('article') !== article) continue;
+      if (isInsideEmbeddedContainer(link, article)) continue;
+      if (link.querySelector('time')) return false;
+    }
+
+    const spans = article.querySelectorAll('span');
+    let checked = 0;
+    for (const span of spans) {
+      if (++checked > 60) break;
+      if (isInsideEmbeddedContainer(span, article)) continue;
+      if (span.children && span.children.length > 0) continue;
+      const text = (span.textContent || '').trim().toLowerCase();
+      if (text && AD_LABELS.has(text)) {
+        return true;
+      }
     }
     return false;
   }
@@ -247,6 +280,7 @@
     formatFullCount,
     calculateEngagement,
     isInsideEmbeddedContainer,
+    isAdArticle,
     getTweetMeta,
     findActionSlots,
     detectTheme,

@@ -24,10 +24,14 @@ test('DEFAULT_CONFIG matches restrained native defaults', () => {
   assert.equal(d.showSignals, true);
   assert.equal(d.showQuoteSplit, true);
   assert.equal(d.showCopyMarkdown, true);
+  assert.equal(d.showMediaDownload, true);
   assert.equal(d.showExactTime, false);
   assert.equal(d.replaceRelativeTime, true);
+  assert.equal(d.showAuthorBadge, false);
   assert.equal(d.showSource, true);
   assert.equal(d.showFlags, true);
+  assert.equal(d.collapseAds, false);
+  assert.equal(d.hideGrokButton, false);
 });
 
 test('sanitizeConfig keeps valid fields and rejects invalid values', () => {

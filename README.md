@@ -27,7 +27,7 @@
 
 ---
 
-## Features in v0.2.0
+## Features in v0.3.0
 
 | Module | Default | Description |
 | :--- | :---: | :--- |
@@ -37,8 +37,11 @@
 | **High-Save & Breakout Signals** | ON | Surfaces subtle badges for high-utility posts (`BM/Like ≥ 30%`) and algorithmic breakouts (`Views/Followers ≥ 5x`) with small-sample noise guards. |
 | **Quote vs Repost Split** | ON | Displays a compact, language-neutral quote tag (`(N)`) beside reposts and a full total/repost/quote breakdown on hover. |
 | **One-Click Copy Markdown** | ON | Copies untruncated `note_tweet` full text (without clicking `Show more`), metrics snapshot, quoted tweet, and lossless `?name=orig` / HD MP4 links. |
-| **Exact Timestamp / Source / Flags** | Mixed | Optional exact timestamp (`MM-DD HH:mm`), client source (when provided by X), edit count (`✎N`), and `possibly_sensitive` warning flags. |
-| **Live Popup & Diagnostic Log** | ON | Toolbar popup with master switch, EN/中文 switcher, live cache counts, and one-click Markdown diagnostic report copy. |
+| **Lossless Media Download** | ON | Zero-permission one-click download for original-resolution images & highest-bitrate `.mp4` videos (with automatic lossless new-tab fallback on CORS limits). |
+| **Author Followers & New-Account Tag** | OFF | Optional micro-badge displaying author follower tier and flagging newly registered accounts (`≤ 180 days`) to spot spam/bot replies quickly. |
+| **Exact Timestamp / Source / Flags** | Mixed | Subtitle-style exact timestamp (with optional native relative time replacement), client source, edit count (`✎N`), and `possibly_sensitive` flags. |
+| **Feed Declutter** | OFF | Optional soft-collapse for Promoted Ad cards (click to expand, virtual-scroll safe) and one-click toggle to hide the action-bar Grok button. |
+| **Timeline CSV / JSON Export & Diagnostics** | ON | Export all captured posts in the current session to Excel-ready UTF-8 BOM CSV or JSON, plus one-click Markdown diagnostic report copy. |
 
 ---
 
@@ -74,7 +77,7 @@ Run the zero-dependency unit test suite (Node.js 18+):
 node --test tests/*.test.mjs
 ```
 
-Build a clean Chrome Web Store release archive (`dist/x-plus-v0.2.0.zip`):
+Build a clean Chrome Web Store release archive (`dist/x-plus-v0.3.0.zip`):
 
 ```bash
 ./scripts/pack.sh
@@ -85,7 +88,7 @@ Build a clean Chrome Web Store release archive (`dist/x-plus-v0.2.0.zip`):
 ## Documentation
 
 - [Architecture & Module Development Guide](docs/ARCHITECTURE.md)
-- [Product Roadmap (v0.1 → v0.3)](docs/ROADMAP.md)
+- [Product Roadmap (v0.1 → v0.9)](docs/ROADMAP.md)
 
 ---
 

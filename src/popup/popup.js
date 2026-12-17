@@ -21,6 +21,8 @@
   const resetBtn = document.getElementById('reset-btn');
   const copyLogBtn = document.getElementById('copy-log-btn');
   const refreshBtn = document.getElementById('refresh-btn');
+  const exportCsvBtn = document.getElementById('export-csv-btn');
+  const exportJsonBtn = document.getElementById('export-json-btn');
   const statusBar = document.getElementById('status-bar');
   const statusLabel = document.getElementById('status-label');
   const statusMetrics = document.getElementById('status-metrics');
@@ -93,6 +95,8 @@
         : '';
       if (copyLogBtn) copyLogBtn.hidden = true;
       if (refreshBtn) refreshBtn.hidden = true;
+      if (exportCsvBtn) exportCsvBtn.disabled = true;
+      if (exportJsonBtn) exportJsonBtn.disabled = true;
       return;
     }
 
@@ -110,6 +114,9 @@
     });
     if (copyLogBtn) copyLogBtn.hidden = false;
     if (refreshBtn) refreshBtn.hidden = false;
+    const canExport = Boolean(lastStats.tweetCount > 0);
+    if (exportCsvBtn) exportCsvBtn.disabled = !canExport;
+    if (exportJsonBtn) exportJsonBtn.disabled = !canExport;
   }
 
   function persistConfig(next) {
@@ -171,17 +178,73 @@
     });
   }
 
-  function flashCopyFeedback(ok) {
-    const tr = getTranslator();
+  function flashStatusMessage(text, isSuccess = true) {
     if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
-    copyFeedbackText = ok ? tr.t('copyLogSuccess') : tr.t('copyLogFailed');
-    if (copyLogBtn) copyLogBtn.classList.toggle('is-success', ok);
+    copyFeedbackText = text;
+    if (copyLogBtn) copyLogBtn.classList.toggle('is-success', isSuccess);
     renderStatusBar();
     copyFeedbackTimer = setTimeout(() => {
       copyFeedbackText = '';
       if (copyLogBtn) copyLogBtn.classList.remove('is-success');
       renderStatusBar();
     }, 1800);
+  }
+
+  function flashCopyFeedback(ok) {
+    const tr = getTranslator();
+    flashStatusMessage(ok ? tr.t('copyLogSuccess') : tr.t('copyLogFailed'), ok);
+  }
+
+  function triggerBlobDownload(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => {
+      try { URL.revokeObjectURL(url); } catch (_) {}
+    }, 10000);
+  }
+
+  function handleExportDataset(format) {
+    if (typeof activeTabId !== 'number') return;
+    const tr = getTranslator();
+    chrome.tabs.sendMessage(
+      activeTabId,
+      { type: 'xplus:export-dataset', payload: { format } },
+      (resp) => {
+        if (chrome.runtime && chrome.runtime.lastError) {
+          flashStatusMessage(tr.t('exportFailed'), false);
+          return;
+        }
+        const data = resp && resp.ok && resp.data;
+        if (!data || !data.content) {
+          flashStatusMessage(tr.t('exportFailed'), false);
+          return;
+        }
+        if (!data.count) {
+          flashStatusMessage(tr.t('exportEmpty'), false);
+          return;
+        }
+        try {
+          triggerBlobDownload(data.content, data.filename, data.mimeType);
+          flashStatusMessage(tr.t('exportDone', { count: data.count }), true);
+        } catch (_) {
+          flashStatusMessage(tr.t('exportFailed'), false);
+        }
+      }
+    );
+  }
+
+  if (exportCsvBtn) {
+    exportCsvBtn.addEventListener('click', () => handleExportDataset('csv'));
+  }
+  if (exportJsonBtn) {
+    exportJsonBtn.addEventListener('click', () => handleExportDataset('json'));
   }
 
   async function writeClipboard(text) {

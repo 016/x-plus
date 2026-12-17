@@ -4,6 +4,11 @@
   const FONT_STACK =
     'TwitterChirp,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 
+  const BOOKMARK_ICON_PATH =
+    'M4 4.5C4 3.12 5.12 2 6.5 2h11C18.88 2 20 3.12 20 4.5v18.44l-8-5.71-8 5.71V4.5z';
+  const TRENDING_UP_ICON_PATH =
+    'M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6h-6z';
+
   // Tuned thresholds to surface genuine signal without small-sample noise
   const SAVE_MIN_LIKES = 5;
   const SAVE_MIN_BOOKMARKS = 3;
@@ -67,35 +72,41 @@
     };
   }
 
-  function buildPill(text, title, palette) {
+  function buildPill(iconPath, text, title, palette, dom) {
     const pill = document.createElement('span');
-    pill.textContent = text;
     pill.setAttribute('title', title);
     pill.style.display = 'inline-flex';
     pill.style.alignItems = 'center';
-    pill.style.height = '20px';
-    pill.style.padding = '0 7px';
+    pill.style.gap = '3px';
+    pill.style.height = '18px';
+    pill.style.padding = '0 6px';
     pill.style.borderRadius = '9999px';
     pill.style.fontFamily = FONT_STACK;
     pill.style.fontSize = '11.5px';
-    pill.style.lineHeight = '16px';
+    pill.style.lineHeight = '14px';
     pill.style.fontWeight = '600';
     pill.style.fontVariantNumeric = 'tabular-nums';
     pill.style.whiteSpace = 'nowrap';
+    pill.style.flexShrink = '0';
     pill.style.color = palette.color;
     pill.style.backgroundColor = palette.bg;
     pill.style.border = `1px solid ${palette.border}`;
     pill.style.cursor = 'default';
+
+    pill.appendChild(dom.createSvgIcon(iconPath, { width: '11px', height: '11px' }));
+    const label = document.createElement('span');
+    label.textContent = text;
+    pill.appendChild(label);
     return pill;
   }
 
   function createSignalsModule() {
     return {
       id: 'signals',
-      order: 25,
+      order: 33,
 
       render(ctx) {
-        const { article, rec, author, slots, theme, isFocalDetail, config, dom, i18n } = ctx;
+        const { article, meta, rec, author, slots, theme, isFocalDetail, config, dom, i18n } = ctx;
         const sig = computeSignals(rec, author);
         const isLight = theme === 'light';
 
@@ -108,7 +119,8 @@
             const pct = Math.round(sig.saveRatioPct);
             pills.push({
               key: `save:${pct}:${i18n.lang}:${theme}`,
-              text: `\u2726 ${i18n.t('signalSaveBadge', { pct })}`,
+              iconPath: BOOKMARK_ICON_PATH,
+              text: `${pct}%`,
               title: i18n.t('signalSaveTitle', {
                 pct,
                 bookmarks: dom.formatFullCount(rec.bookmarks),
@@ -124,7 +136,8 @@
             const mult = formatMultiplier(sig.breakoutMult);
             pills.push({
               key: `brk:${mult}:${i18n.lang}:${theme}`,
-              text: `\u2197 ${i18n.t('signalBreakoutBadge', { mult })}`,
+              iconPath: TRENDING_UP_ICON_PATH,
+              text: `${mult}x`,
               title: i18n.t('signalBreakoutTitle', {
                 mult,
                 views: dom.formatFullCount(rec.views),
@@ -137,23 +150,39 @@
           }
         }
 
-        if (pills.length === 0 || !slots.bar || !slots.bar.parentElement) {
+        const headerAnchor =
+          article.querySelector('[data-xplus="header-meta"]') ||
+          (meta && meta.timeLink) ||
+          null;
+
+        if (pills.length === 0 || (!headerAnchor && (!slots.bar || !slots.bar.parentElement))) {
           if (existingStrip) existingStrip.remove();
         } else {
           const signature = pills.map((p) => p.key).join('|');
           let strip = existingStrip;
           if (!strip) {
-            strip = document.createElement('div');
+            strip = document.createElement('span');
             strip.setAttribute('data-xplus', 'signals-strip');
-            strip.style.display = 'flex';
-            strip.style.flexWrap = 'wrap';
+            strip.style.display = 'inline-flex';
             strip.style.alignItems = 'center';
-            strip.style.gap = '6px';
-            strip.style.marginTop = '8px';
-            strip.style.marginBottom = '-2px';
+            strip.style.alignSelf = 'center';
+            strip.style.gap = '4px';
+            strip.style.marginLeft = headerAnchor ? '6px' : '0';
+            strip.style.flexShrink = '0';
+            strip.style.whiteSpace = 'nowrap';
             strip.addEventListener('click', (e) => e.stopPropagation());
-            slots.bar.before(strip);
-          } else if (strip.nextElementSibling !== slots.bar) {
+            if (headerAnchor) {
+              headerAnchor.after(strip);
+            } else {
+              strip.style.display = 'flex';
+              strip.style.flexWrap = 'wrap';
+              strip.style.marginTop = '8px';
+              strip.style.marginBottom = '-2px';
+              slots.bar.before(strip);
+            }
+          } else if (headerAnchor && headerAnchor.nextElementSibling !== strip) {
+            headerAnchor.after(strip);
+          } else if (!headerAnchor && slots.bar && strip.nextElementSibling !== slots.bar) {
             slots.bar.before(strip);
           }
 
@@ -161,7 +190,7 @@
             strip.setAttribute('data-xplus-sig', signature);
             while (strip.firstChild) strip.removeChild(strip.firstChild);
             for (const p of pills) {
-              strip.appendChild(buildPill(p.text, p.title, p.palette));
+              strip.appendChild(buildPill(p.iconPath, p.text, p.title, p.palette, dom));
             }
           }
         }

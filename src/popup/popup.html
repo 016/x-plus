@@ -13,7 +13,7 @@
       <div class="brand-text">
         <div class="title-row">
           <h1>XPlus</h1>
-          <span class="ver" id="version-badge">v0.2.0</span>
+          <span class="ver" id="version-badge">v0.3.0</span>
         </div>
         <p data-i18n="subtitle">Open Enhancement Hub for X</p>
       </div>
@@ -143,10 +143,32 @@
           <span class="slider"></span>
         </span>
       </label>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showMediaDownload">Lossless Media Download</span>
+          <span class="row-desc" data-i18n="showMediaDownloadDesc">Download orig photos &amp; HD MP4 (zero extra perms)</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showMediaDownload">
+          <span class="slider"></span>
+        </span>
+      </label>
     </section>
 
     <section class="group">
       <h2 class="group-title" data-i18n="sectionMeta">Post Metadata</h2>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="showAuthorBadge">Author Followers &amp; New-Account Tag</span>
+          <span class="row-desc" data-i18n="showAuthorBadgeDesc">Show follower tier &amp; highlight accounts &lt; 180d old</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="showAuthorBadge">
+          <span class="slider"></span>
+        </span>
+      </label>
 
       <label class="row">
         <div class="row-copy">
@@ -192,7 +214,38 @@
         </span>
       </label>
     </section>
+
+    <section class="group">
+      <h2 class="group-title" data-i18n="sectionDeclutter">Feed Declutter</h2>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="collapseAds">Soft-Collapse Promoted Ads</span>
+          <span class="row-desc" data-i18n="collapseAdsDesc">Collapse Ad cards into a slim bar (click to expand)</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="collapseAds">
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="hideGrokButton">Hide Action-Bar Grok Icon</span>
+          <span class="row-desc" data-i18n="hideGrokButtonDesc">Free up horizontal space beside Bookmark &amp; Share</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="hideGrokButton">
+          <span class="slider"></span>
+        </span>
+      </label>
+    </section>
   </main>
+
+  <section class="export-bar" id="export-bar">
+    <button id="export-csv-btn" class="export-btn" type="button" data-i18n="exportCsvBtn" disabled>Export CSV</button>
+    <button id="export-json-btn" class="export-btn" type="button" data-i18n="exportJsonBtn" disabled>Export JSON</button>
+  </section>
 
   <footer class="footer">
     <button id="reset-btn" class="reset-btn" type="button" data-i18n="resetBtn">Reset Defaults</button>
