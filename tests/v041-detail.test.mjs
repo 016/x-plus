@@ -541,3 +541,133 @@ test('sniffer subscribes to Redux store and only re-ingests when entity referenc
     globalThis.document = prevDoc;
   }
 });
+
+test('extractor & store support pre-2013 short User IDs (1-9 digits), UserWithVisibilityResults, and usersByHandle fallback', () => {
+  const store = storeMod.createStore();
+  const extractor = extractorMod.createExtractor(store, eventsMod.createEventBus());
+
+  // 1. GraphQL focal tweet by @elonmusk (8-digit ID 44196397) + UserWithVisibilityResults for @jack (2-digit ID 12)
+  extractor.ingestPayload({
+    focal: {
+      __typename: 'Tweet',
+      rest_id: '2133000000000000099',
+      views: { count: '13400000' },
+      core: {
+        user_results: {
+          result: {
+            __typename: 'User',
+            rest_id: '44196397',
+            core: { screen_name: 'elonmusk', name: 'Elon Musk', created_at: 'Tue Jun 02 20:12:29 +0000 2009' },
+            relationship_counts: { followers: 230500000 }
+          }
+        }
+      },
+      legacy: {
+        user_id_str: '44196397',
+        favorite_count: 130000,
+        bookmark_count: 8400,
+        retweet_count: 14000,
+        quote_count: 1000
+      }
+    },
+    wrappedLegacyUser: {
+      __typename: 'UserWithVisibilityResults',
+      user: {
+        __typename: 'User',
+        rest_id: '12',
+        legacy: {
+          screen_name: 'jack',
+          name: 'jack',
+          followers_count: 6500000,
+          created_at: 'Tue Mar 21 20:50:14 +0000 2006'
+        }
+      }
+    },
+    zeroFollowerNewUser: {
+      __typename: 'User',
+      rest_id: '987654321',
+      legacy: {
+        screen_name: 'OfficialLoganK',
+        followers_count: 0
+      }
+    }
+  });
+
+  // 2. Redux entities.users.entities keyed by short 9-digit hintId (without nested id_str)
+  extractor.ingestPayload({
+    users: {
+      '338366292': {
+        screen_name: 'OfficialLoganK',
+        followers_count: 185000,
+        created_at: 'Tue Jul 19 14:00:00 +0000 2011'
+      }
+    }
+  }, { source: 'redux' });
+
+  const tweet = store.tweets.peek('2133000000000000099');
+  assert.equal(tweet.authorId, '44196397');
+
+  const elon = store.getAuthorForTweet(tweet, 'elonmusk');
+  assert.ok(elon);
+  assert.equal(elon.id, '44196397');
+  assert.equal(elon.followers, 230500000);
+
+  const jack = store.users.peek('12');
+  assert.ok(jack);
+  assert.equal(jack.followers, 6500000);
+
+  const zeroUser = store.users.peek('987654321');
+  assert.equal(zeroUser.followers, 0, 'Zero followers count must be preserved');
+
+  const logan = store.users.peek('338366292');
+  assert.ok(logan, '9-digit Redux hintId user must be extracted');
+  assert.equal(logan.followers, 185000);
+
+  // 3. Case-insensitive usersByHandle fallback works even when tweet lacks authorId
+  const fallbackElon = store.getAuthorForTweet({ id: '2133000000000000100' }, 'ElonMusk');
+  assert.ok(fallbackElon);
+  assert.equal(fallbackElon.id, '44196397');
+  assert.equal(fallbackElon.followers, 230500000);
+});
+
+test('authorBadge anchors cleanly beside plain-span @handle on focal User-Name without falling back to bottom timeLink', () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => createMockNode(tag)
+  };
+  try {
+    const article = createMockNode('article', { 'data-testid': 'tweet' });
+    const userRow = createMockNode('div', { 'data-testid': 'User-Name' });
+    const nameLine = createMockNode('div');
+    nameLine.appendChild(createMockNode('span', {}, 'Elon Musk'));
+    const handleLine = createMockNode('div');
+    const handleSpan = createMockNode('span', {}, '@elonmusk');
+    handleLine.appendChild(handleSpan);
+    appendAll(userRow, nameLine, handleLine);
+
+    const bottomTimeLink = createMockNode('a', { href: '/elonmusk/status/2133000000000000001' });
+    bottomTimeLink.appendChild(createMockNode('time', {}, '6:59 AM'));
+    appendAll(article, userRow, bottomTimeLink);
+
+    const mod = createAuthorBadgeModule();
+    mod.render({
+      article,
+      meta: { handle: 'elonmusk', tweetId: '2133000000000000001', timeLink: bottomTimeLink },
+      author: { followers: 230500000, createdAtMs: Date.UTC(2009, 5, 2), statusesCount: 50000 },
+      slots: { userNameRow: userRow },
+      baseColor: 'rgb(113, 118, 123)',
+      theme: 'lights-out',
+      isFocalDetail: true,
+      config: constants.sanitizeConfig({ showAuthorBadge: true }),
+      dom,
+      i18n: i18n.createTranslator('en')
+    });
+
+    const badge = handleLine.querySelector('[data-xplus="author-badge"]');
+    assert.ok(badge, 'Author badge must mount inside focal @handle line');
+    assert.equal(handleSpan.nextElementSibling, badge);
+    assert.equal(bottomTimeLink.nextElementSibling, null, 'Must never fall back to bottom focal timeLink');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});

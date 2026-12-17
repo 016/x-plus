@@ -75,7 +75,26 @@
       }
     }
 
-    if (!handleLink) return meta && meta.timeLink ? meta.timeLink : null;
+    if (!handleLink) {
+      // Fallback for views where @handle is rendered as plain <span> text inside User-Name
+      const spans = row.querySelectorAll('span');
+      for (const span of spans) {
+        if (span.hasAttribute('data-xplus')) continue;
+        if (span.children && span.children.length > 0) continue;
+        const text = (span.textContent || '').trim();
+        if (text.startsWith('@')) {
+          if (!targetHandle || text.slice(1).toLowerCase() === targetHandle) {
+            handleLink = span;
+            break;
+          }
+          if (!handleLink) handleLink = span;
+        }
+      }
+    }
+
+    if (!handleLink) {
+      return meta && meta.timeLink && row.contains(meta.timeLink) ? meta.timeLink : null;
+    }
 
     // If timeLink is inside User-Name (timeline cards), climb from handleLink to the sibling
     // container sharing the same flex row as timeLink (right before the `·` dot separator).

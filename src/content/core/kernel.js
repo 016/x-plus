@@ -324,12 +324,13 @@
         }
 
         let rec = store.tweets.get(meta.tweetId);
-        let author = rec ? store.getAuthorForTweet(rec) : undefined;
+        let author = store.getAuthorForTweet(rec, meta.handle);
         const needsReduxBackfill =
           !rec ||
           rec.views === undefined ||
           rec.bookmarks === undefined ||
-          (rec.authorId && (!author || author.followers === undefined));
+          !author ||
+          author.followers === undefined;
 
         if (needsReduxBackfill) {
           const now = Date.now();
@@ -337,13 +338,13 @@
             lastReduxScanAt = now;
             sniffer.scanReduxStore();
             rec = store.tweets.get(meta.tweetId);
-            author = rec ? store.getAuthorForTweet(rec) : undefined;
+            author = store.getAuthorForTweet(rec, meta.handle);
           }
         }
-        if (!rec || rec.views === undefined || rec.bookmarks === undefined) {
+        if (!rec || rec.views === undefined || rec.bookmarks === undefined || !author || author.followers === undefined) {
           sniffer.scanArticleFiber(article);
           rec = store.tweets.get(meta.tweetId);
-          author = rec ? store.getAuthorForTweet(rec) : undefined;
+          author = store.getAuthorForTweet(rec, meta.handle);
         }
 
         const slots = dom.findActionSlots(article);
@@ -482,7 +483,7 @@
         const meta = dom.getTweetMeta(article);
         if (!meta) continue;
         const t = store.tweets.peek(meta.tweetId) || {};
-        const u = t.authorId ? (store.users.peek(t.authorId) || {}) : {};
+        const u = store.getAuthorForTweet(t, meta.handle) || {};
         const { rate } = dom.calculateEngagement(t);
         rows.push({
           tweetId: meta.tweetId,

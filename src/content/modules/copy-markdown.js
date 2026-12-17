@@ -256,7 +256,7 @@
             if (!live) return;
 
             const rec = live.store.tweets.peek(live.meta.tweetId);
-            const author = rec ? live.store.getAuthorForTweet(rec) : undefined;
+            const author = live.store.getAuthorForTweet(rec, live.meta && live.meta.handle);
             const quotedRec = rec && rec.quotedTweetId ? live.store.tweets.peek(rec.quotedTweetId) : undefined;
             const quotedAuthor = quotedRec ? live.store.getAuthorForTweet(quotedRec) : undefined;
             const domText = live.tweetTextEl ? (live.tweetTextEl.innerText || live.tweetTextEl.textContent || '') : '';

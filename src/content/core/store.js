@@ -88,34 +88,82 @@
   }
 
   /**
-   * Create the normalized XPlus entity store (tweets + users).
+   * Create the normalized XPlus entity store (tweets + users + secondary handle index).
    * @param {{ tweetLimit?: number, userLimit?: number }} [opts]
    */
   function createStore(opts = {}) {
     const tweets = createLRUMap(opts.tweetLimit || 3000);
-    const users = createLRUMap(opts.userLimit || 1500);
+    const rawUsers = createLRUMap(opts.userLimit || 1500);
+    const usersByHandle = createLRUMap(opts.userLimit || 1500);
 
-    function getAuthorForTweet(tweetOrId) {
+    const users = {
+      get: rawUsers.get,
+      peek: rawUsers.peek,
+      has: rawUsers.has,
+      upsert(id, patch, nowMs = Date.now()) {
+        const res = rawUsers.upsert(id, patch, nowMs);
+        const screenName = res.record && res.record.screenName;
+        if (typeof screenName === 'string' && screenName.trim()) {
+          usersByHandle.upsert(screenName.trim().toLowerCase(), res.record, nowMs);
+        }
+        return res;
+      },
+      delete: rawUsers.delete,
+      clear() {
+        rawUsers.clear();
+        usersByHandle.clear();
+      },
+      entries: rawUsers.entries,
+      values: rawUsers.values,
+      get size() {
+        return rawUsers.size;
+      },
+      get limit() {
+        return rawUsers.limit;
+      }
+    };
+
+    function getUserByHandle(handle) {
+      if (!handle || typeof handle !== 'string') return undefined;
+      const key = handle.replace(/^@/, '').trim().toLowerCase();
+      if (!key) return undefined;
+      const indexed = usersByHandle.peek(key);
+      if (indexed && indexed.id) {
+        return rawUsers.peek(indexed.id) || indexed;
+      }
+      return indexed;
+    }
+
+    function getAuthorForTweet(tweetOrId, fallbackHandle) {
       const tweet = typeof tweetOrId === 'string' ? tweets.peek(tweetOrId) : tweetOrId;
-      if (!tweet || !tweet.authorId) return undefined;
-      return users.peek(tweet.authorId);
+      if (tweet && tweet.authorId) {
+        const byId = rawUsers.peek(tweet.authorId);
+        if (byId) return byId;
+      }
+      if (fallbackHandle) {
+        return getUserByHandle(fallbackHandle);
+      }
+      return undefined;
     }
 
     function getStats() {
       return {
         tweetCount: tweets.size,
-        userCount: users.size
+        userCount: rawUsers.size
       };
     }
 
     function clear() {
       tweets.clear();
-      users.clear();
+      rawUsers.clear();
+      usersByHandle.clear();
     }
 
     return {
       tweets,
       users,
+      usersByHandle,
+      getUserByHandle,
       getAuthorForTweet,
       getStats,
       clear

@@ -39,8 +39,9 @@
     'X Pro': 'X Pro'
   });
 
-  const SNOWFLAKE_RE = /^\d{10,25}$/;
-  const HINT_KEY_RE = /^\d{15,22}$/;
+  const TWEET_ID_RE = /^\d{10,25}$/;
+  const USER_ID_RE = /^[1-9]\d{0,24}$/;
+  const HINT_KEY_RE = /^[1-9]\d{0,24}$/;
 
   function toNonNegativeInt(val) {
     if (val === undefined || val === null || val === '') return undefined;
@@ -90,21 +91,33 @@
     });
   }
 
-  function unwrapTweetResult(res) {
+  function unwrapEntityResult(res) {
     if (!res || typeof res !== 'object') return null;
     if (res.__typename === 'TweetWithVisibilityResults' && res.tweet && typeof res.tweet === 'object') {
       return res.tweet;
     }
+    if (res.__typename === 'UserWithVisibilityResults' && res.user && typeof res.user === 'object') {
+      return res.user;
+    }
     if (res.tweet && typeof res.tweet === 'object' && (res.tweet.rest_id || res.tweet.legacy)) {
       return res.tweet;
+    }
+    if (res.user && typeof res.user === 'object' && (res.user.rest_id || res.user.legacy || res.user.core)) {
+      return res.user;
     }
     return res;
   }
 
-  function validSnowflake(raw) {
+  function validTweetIdOf(raw) {
     if (raw === undefined || raw === null) return null;
     const str = String(raw);
-    return SNOWFLAKE_RE.test(str) ? str : null;
+    return TWEET_ID_RE.test(str) ? str : null;
+  }
+
+  function validUserIdOf(raw) {
+    if (raw === undefined || raw === null) return null;
+    const str = String(raw);
+    return USER_ID_RE.test(str) ? str : null;
   }
 
   /**
@@ -149,9 +162,13 @@
             (typeof node.entryId === 'string' && node.entryId.startsWith('promoted-tweet-'))
           );
 
-          // Unwrap TweetWithVisibilityResults transparently
+          // Unwrap TweetWithVisibilityResults / UserWithVisibilityResults transparently
           if (node.__typename === 'TweetWithVisibilityResults' && node.tweet && typeof node.tweet === 'object') {
             stack.push({ node: node.tweet, hintId: frame.hintId, isPromoted: isPromotedFrame });
+            continue;
+          }
+          if (node.__typename === 'UserWithVisibilityResults' && node.user && typeof node.user === 'object') {
+            stack.push({ node: node.user, hintId: frame.hintId, isPromoted: false });
             continue;
           }
 
@@ -159,27 +176,35 @@
             const hasLegacy = Boolean(node.legacy && typeof node.legacy === 'object');
             const L = hasLegacy ? node.legacy : node;
             const rawId = node.rest_id || node.id_str || L.id_str || frame.hintId;
-            const validId = validSnowflake(rawId);
+            const validUserId = validUserIdOf(rawId);
+            const validTweetId = validTweetIdOf(rawId);
 
             const isUser =
               node.__typename === 'User' ||
               L.followers_count !== undefined ||
+              node.followers_count !== undefined ||
+              (node.relationship_counts &&
+                typeof node.relationship_counts === 'object' &&
+                (node.relationship_counts.followers_count !== undefined ||
+                  node.relationship_counts.followers !== undefined)) ||
               (node.core && typeof node.core === 'object' && node.core.screen_name !== undefined);
 
-            if (isUser && validId) {
+            if (isUser && validUserId) {
               if (hasLegacy) skipSelfExtract.add(node.legacy);
               const createdAt = (node.core && node.core.created_at) ?? L.created_at ?? node.created_at;
               const rawFollowers =
-                node.followers_count ??
                 L.followers_count ??
-                (node.relationship_counts && node.relationship_counts.followers_count);
+                node.followers_count ??
+                (node.relationship_counts &&
+                  (node.relationship_counts.followers_count ?? node.relationship_counts.followers));
               const rawFollowing =
-                node.friends_count ??
                 L.friends_count ??
-                (node.relationship_counts && node.relationship_counts.following_count);
+                node.friends_count ??
+                (node.relationship_counts &&
+                  (node.relationship_counts.following_count ?? node.relationship_counts.following));
               const rawStatuses =
-                node.statuses_count ??
                 L.statuses_count ??
+                node.statuses_count ??
                 (node.profile_stats && node.profile_stats.statuses_count);
               const userPatch = {
                 screenName: (node.core && node.core.screen_name) ?? L.screen_name ?? node.screen_name,
@@ -195,7 +220,7 @@
                 verifiedType: (node.verification && node.verification.verified_type) ?? L.verified_type
               };
 
-              const res = store.users.upsert(validId, userPatch, nowMs);
+              const res = store.users.upsert(validUserId, userPatch, nowMs);
               userHits++;
               if (events) {
                 events.emit('user:ingested', {
@@ -217,7 +242,7 @@
                 L.retweet_count !== undefined ||
                 L.full_text !== undefined);
 
-            if (isTweet && validId) {
+            if (isTweet && validTweetId) {
               if (hasLegacy) skipSelfExtract.add(node.legacy);
 
               const rawViews =
@@ -232,29 +257,29 @@
                   node.edit_control.edit_control_initial &&
                   node.edit_control.edit_control_initial.edit_tweet_ids);
 
-              const authorResult = unwrapTweetResult(
+              const authorResult = unwrapEntityResult(
                 node.core && node.core.user_results && node.core.user_results.result
               );
-              const authorId = validSnowflake(
+              const authorId = validUserIdOf(
                 L.user_id_str ||
                 (typeof node.user === 'string' ? node.user : (node.user && node.user.id_str)) ||
-                (authorResult && authorResult.rest_id)
+                (authorResult && (authorResult.rest_id || authorResult.id_str || (authorResult.legacy && authorResult.legacy.id_str)))
               );
 
-              const rtResult = unwrapTweetResult(
+              const rtResult = unwrapEntityResult(
                 (L.retweeted_status_result && L.retweeted_status_result.result) ||
                 (node.retweeted_status_result && node.retweeted_status_result.result)
               );
-              const retweetedTweetId = validSnowflake(
+              const retweetedTweetId = validTweetIdOf(
                 (rtResult && (rtResult.rest_id || (rtResult.legacy && rtResult.legacy.id_str))) ||
                 L.retweeted_status_id_str
               );
 
-              const qtResult = unwrapTweetResult(
+              const qtResult = unwrapEntityResult(
                 (node.quoted_status_result && node.quoted_status_result.result) ||
                 (L.quoted_status_result && L.quoted_status_result.result)
               );
-              const quotedTweetId = validSnowflake(
+              const quotedTweetId = validTweetIdOf(
                 (qtResult && (qtResult.rest_id || (qtResult.legacy && qtResult.legacy.id_str))) ||
                 L.quoted_status_id_str
               );
@@ -292,8 +317,8 @@
                   (L.entities && L.entities.media)
                 ),
                 authorId: authorId || undefined,
-                conversationId: validSnowflake(L.conversation_id_str) || undefined,
-                inReplyToStatusId: validSnowflake(L.in_reply_to_status_id_str) || undefined,
+                conversationId: validTweetIdOf(L.conversation_id_str) || undefined,
+                inReplyToStatusId: validTweetIdOf(L.in_reply_to_status_id_str) || undefined,
                 isRetweet: retweetedTweetId ? true : undefined,
                 retweetedTweetId: retweetedTweetId || undefined,
                 quotedTweetId: quotedTweetId || undefined,
@@ -312,7 +337,7 @@
                 }
               }
 
-              const res = store.tweets.upsert(validId, tweetPatch, nowMs);
+              const res = store.tweets.upsert(validTweetId, tweetPatch, nowMs);
               tweetHits++;
               if (events) {
                 events.emit('tweet:ingested', {
