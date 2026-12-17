@@ -9,6 +9,7 @@
 
   let config = sanitizeConfig(DEFAULT_CONFIG);
   let lastStats = null;
+  let lastTrafficStats = null;
   let lastRpcError = null;
   let activeTabId = null;
   let copyFeedbackTimer = null;
@@ -23,6 +24,8 @@
   const refreshBtn = document.getElementById('refresh-btn');
   const exportCsvBtn = document.getElementById('export-csv-btn');
   const exportJsonBtn = document.getElementById('export-json-btn');
+  const trafficCacheMeta = document.getElementById('traffic-cache-meta');
+  const trafficClearBtn = document.getElementById('traffic-clear-btn');
   const statusBar = document.getElementById('status-bar');
   const statusLabel = document.getElementById('status-label');
   const statusMetrics = document.getElementById('status-metrics');
@@ -57,6 +60,23 @@
     }
 
     renderStatusBar();
+    renderTrafficCacheRow();
+  }
+
+  function renderTrafficCacheRow() {
+    if (!trafficCacheMeta || !trafficClearBtn) return;
+    const tr = getTranslator();
+    if (!lastTrafficStats || !lastTrafficStats.tweetCount) {
+      trafficCacheMeta.textContent = tr.t('trafficCacheEmpty');
+      trafficClearBtn.disabled = !lastStats || !lastTrafficStats || !lastTrafficStats.tweetCount;
+      return;
+    }
+    trafficCacheMeta.textContent = tr.t('trafficCacheSummary', {
+      tweets: lastTrafficStats.tweetCount,
+      samples: lastTrafficStats.sampleCount || 0,
+      size: lastTrafficStats.estimatedSize || '0 B'
+    });
+    trafficClearBtn.disabled = false;
   }
 
   function syncControls() {
@@ -139,19 +159,35 @@
       chrome.tabs.sendMessage(tab.id, { type: messageType }, (resp) => {
         if (chrome.runtime && chrome.runtime.lastError) {
           lastStats = null;
+          lastTrafficStats = null;
           lastRpcError = null;
           renderStatusBar();
+          renderTrafficCacheRow();
           return;
         }
         if (resp && resp.ok && resp.data) {
           lastStats = resp.data;
           lastRpcError = null;
+          queryTrafficStats(tab.id);
         } else {
           lastStats = null;
+          lastTrafficStats = null;
           lastRpcError = (resp && resp.error) || 'no_response';
         }
         renderStatusBar();
+        renderTrafficCacheRow();
       });
+    });
+  }
+
+  function queryTrafficStats(tabId) {
+    if (!chrome.tabs || typeof chrome.tabs.sendMessage !== 'function') return;
+    chrome.tabs.sendMessage(tabId, { type: 'xplus:traffic-stats' }, (resp) => {
+      if (chrome.runtime && chrome.runtime.lastError) return;
+      if (resp && resp.ok && resp.data) {
+        lastTrafficStats = resp.data;
+        renderTrafficCacheRow();
+      }
     });
   }
 
@@ -159,10 +195,28 @@
     el.addEventListener('change', () => {
       const key = el.getAttribute('data-k');
       if (!key) return;
-      const value = el.type === 'checkbox' ? el.checked : el.value;
+      const value =
+        el.type === 'checkbox'
+          ? el.checked
+          : (key === 'trafficRetentionHours' ? Number(el.value) : el.value);
       persistConfig({ ...config, [key]: value });
     });
   });
+
+  if (trafficClearBtn) {
+    trafficClearBtn.addEventListener('click', () => {
+      if (typeof activeTabId !== 'number') return;
+      const tr = getTranslator();
+      chrome.tabs.sendMessage(activeTabId, { type: 'xplus:traffic-clear' }, (resp) => {
+        if (chrome.runtime && chrome.runtime.lastError) return;
+        if (resp && resp.ok) {
+          lastTrafficStats = { tweetCount: 0, sampleCount: 0, estimatedSize: '0 B' };
+          renderTrafficCacheRow();
+          flashStatusMessage(tr.t('trafficCleared'), true);
+        }
+      });
+    });
+  }
 
   if (langBtn) {
     langBtn.addEventListener('click', () => {

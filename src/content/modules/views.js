@@ -8,6 +8,38 @@
   const FONT_STACK =
     'TwitterChirp,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 
+  function resetSlotFlex(slots) {
+    if (slots && slots.bar && slots.bar.getAttribute('data-xplus-bar-tuned') === '1') {
+      slots.bar.style.justifyContent = '';
+      slots.bar.style.columnGap = '';
+      slots.bar.removeAttribute('data-xplus-bar-tuned');
+    }
+    for (const key of ['replySlot', 'retweetSlot', 'likeSlot']) {
+      const el = slots && slots[key];
+      if (el && el.getAttribute('data-xplus-flex-tuned') === '1') {
+        el.style.flex = '';
+        el.removeAttribute('data-xplus-flex-tuned');
+      }
+    }
+  }
+
+  function applySpaceBetweenLayout(slots) {
+    // Let every action group take its natural content width and distribute all remaining space
+    // evenly across gaps via space-between — eliminates collisions on viral big-V posts and dead gaps before Bookmark.
+    if (slots.bar) {
+      slots.bar.setAttribute('data-xplus-bar-tuned', '1');
+      slots.bar.style.justifyContent = 'space-between';
+      slots.bar.style.columnGap = '6px';
+    }
+    for (const key of ['replySlot', 'retweetSlot', 'likeSlot']) {
+      const el = slots[key];
+      if (el) {
+        el.setAttribute('data-xplus-flex-tuned', '1');
+        el.style.flex = '0 0 auto';
+      }
+    }
+  }
+
   function createViewsModule() {
     return {
       id: 'views',
@@ -21,12 +53,13 @@
         let slot = article.querySelector('[data-xplus="views-slot"]');
         if (!config.showViews || !rec || rec.views === undefined) {
           if (slot) slot.remove();
+          resetSlotFlex(slots);
           return;
         }
 
         const { rate } = dom.calculateEngagement(rec);
         const erSuffix = config.showEngagementRate && rate !== null
-          ? ` · ${rate.toFixed(1)}%`
+          ? `·${rate.toFixed(1)}%`
           : '';
         const displayStr = `${dom.formatCount(rec.views)}${erSuffix}`;
         const exactCount = dom.formatFullCount(rec.views);
@@ -105,24 +138,36 @@
           slot.appendChild(link);
         }
 
-        // Apply configured layout alignment cleanly without fighting X's flex weights
-        const likeStyle = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+        // Apply configured layout alignment cleanly without self-cancelling on re-renders
+        const alreadyTuned = slots.likeSlot.getAttribute('data-xplus-flex-tuned') === '1';
+        const likeStyle = !alreadyTuned && typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
           ? window.getComputedStyle(slots.likeSlot)
           : null;
-        const likeGrow = likeStyle ? likeStyle.flexGrow : '1';
+        const likeGrow = alreadyTuned ? '1' : (likeStyle ? likeStyle.flexGrow : '1');
         const useFlex = config.viewsLayout !== 'right' && likeGrow !== '0';
 
-        const nextClassName = config.viewsLayout !== 'right' ? (slots.likeSlot.className || '') : '';
-        if (slot.className !== nextClassName) {
-          slot.className = nextClassName;
+        // Strip native flex:1 classes on our slot when using space-between so inline flex:0 0 auto holds
+        if (slot.className) {
+          slot.className = '';
         }
 
         slot.style.display = 'flex';
         slot.style.alignItems = 'center';
         slot.style.justifyContent = 'flex-start';
-        slot.style.flex = useFlex ? '1 1 0%' : '0 0 auto';
-        slot.style.minWidth = config.viewsLayout === 'right' ? '' : '0';
-        slot.style.marginRight = config.viewsLayout === 'right' ? '12px' : '';
+
+        if (useFlex && (config.viewsLayout === 'equal' || config.viewsLayout === 'left')) {
+          applySpaceBetweenLayout(slots);
+          slot.style.flex = '0 0 auto';
+          slot.style.minWidth = '';
+          slot.style.paddingRight = '';
+          slot.style.marginRight = '';
+        } else {
+          resetSlotFlex(slots);
+          slot.style.flex = '0 0 auto';
+          slot.style.minWidth = '';
+          slot.style.paddingRight = '';
+          slot.style.marginRight = '12px';
+        }
 
         if (config.viewsLayout === 'left') {
           if (slots.replySlot.previousElementSibling !== slot) {
@@ -155,6 +200,15 @@
       cleanup(root) {
         if (!root || typeof root.querySelectorAll !== 'function') return;
         root.querySelectorAll('[data-xplus="views-slot"]').forEach((el) => el.remove());
+        root.querySelectorAll('[data-xplus-bar-tuned="1"]').forEach((el) => {
+          el.style.justifyContent = '';
+          el.style.columnGap = '';
+          el.removeAttribute('data-xplus-bar-tuned');
+        });
+        root.querySelectorAll('[data-xplus-flex-tuned="1"]').forEach((el) => {
+          el.style.flex = '';
+          el.removeAttribute('data-xplus-flex-tuned');
+        });
       }
     };
   }

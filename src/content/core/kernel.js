@@ -13,6 +13,7 @@
     const eventsMod = deps.events || ns.events;
     const loggerMod = deps.logger || ns.logger;
     const storeMod = deps.store || ns.store;
+    const trafficDBMod = deps.trafficDB || ns.trafficDB;
     const extractorMod = deps.extractor || ns.extractor;
     const snifferMod = deps.sniffer || ns.sniffer;
     const dom = deps.dom || ns.dom;
@@ -33,6 +34,12 @@
           size: 0
         };
     const store = storeMod.createStore({ tweetLimit: 3000, userLimit: 1500 });
+    const trafficDB = trafficDBMod
+      ? trafficDBMod.createTrafficDB({
+          logger,
+          onHydrated: () => scheduleRender()
+        })
+      : null;
     const extractor = extractorMod.createExtractor(store, events);
     const sniffer = snifferMod.createSniffer((payload, source) => {
       const budget = source === 'redux' ? 90000 : source === 'fiber' ? 3500 : 45000;
@@ -53,6 +60,14 @@
     let booted = false;
     let lastReduxScanAt = 0;
 
+    if (trafficDB) {
+      events.on('tweet:ingested', ({ tweet }) => {
+        if (config.enabled && config.enableTrafficMonitor && tweet) {
+          trafficDB.observeTweet(tweet);
+        }
+      });
+    }
+
     function syncConfigFromDOM() {
       if (typeof document === 'undefined' || !document.documentElement) return false;
       const raw = document.documentElement.getAttribute(constants.CONFIG_ATTR);
@@ -64,6 +79,9 @@
         config = next;
         translator = i18nMod.createTranslator(config.language);
         logger.info('config', 'Config synced', { enabled: config.enabled, layout: config.viewsLayout, lang: config.language });
+        if (trafficDB && prevConfig.trafficRetentionHours !== config.trafficRetentionHours) {
+          trafficDB.prune(config.trafficRetentionHours);
+        }
         events.emit('config:changed', { config, prevConfig });
         return true;
       } catch (_) {
@@ -209,6 +227,7 @@
           isFocalDetail,
           config,
           store,
+          trafficDB,
           dom,
           i18n: translator
         };
@@ -253,7 +272,7 @@
 
     function installRpcResponder() {
       if (typeof window === 'undefined') return;
-      window.addEventListener('message', (event) => {
+      window.addEventListener('message', async (event) => {
         if (event.source !== window) return;
         const msg = event.data;
         if (!msg || typeof msg !== 'object') return;
@@ -281,6 +300,14 @@
           } else if (msg.type === 'export-dataset') {
             const fmt = msg.payload && msg.payload.format === 'json' ? 'json' : 'csv';
             data = exportDataset(fmt);
+          } else if (msg.type === 'traffic-stats') {
+            data = trafficDB
+              ? await trafficDB.getStats()
+              : { tweetCount: 0, sampleCount: 0, estimatedSize: '0 B' };
+          } else if (msg.type === 'traffic-clear') {
+            data = trafficDB ? await trafficDB.clear() : { cleared: true };
+            clearAllInjected();
+            renderTimeline();
           } else {
             ok = false;
             error = 'unknown_rpc_type';
@@ -667,6 +694,9 @@
         sniffer.scanReduxStore();
         const rendered = renderTimeline();
         logger.info('kernel', 'Booted observer', { modules: Array.from(modules.keys()), rendered });
+        if (trafficDB) {
+          trafficDB.scheduleMaintenance(() => config.trafficRetentionHours);
+        }
         if (typeof MutationObserver === 'function' && document.documentElement) {
           observer = new MutationObserver(() => scheduleRender());
           observer.observe(document.documentElement, { childList: true, subtree: true });
@@ -707,6 +737,37 @@
       exportReport,
       copyReport,
       exportDataset,
+      traffic: {
+        stats: async () => {
+          const s = trafficDB ? await trafficDB.getStats() : null;
+          if (typeof console !== 'undefined') console.log('[XPlus] Traffic stats:', s);
+          return s;
+        },
+        clear: async () => (trafficDB ? trafficDB.clear() : null),
+        prune: async (hours) => (trafficDB ? trafficDB.prune(hours || config.trafficRetentionHours) : null),
+        getHistory: (tweetId) => (trafficDB ? trafficDB.getRecordSync(tweetId) : null),
+        seedDemo: async (tweetId) => {
+          if (!trafficDB) return null;
+          let targetTweet = tweetId ? store.tweets.peek(tweetId) : null;
+          if (!targetTweet && typeof document !== 'undefined') {
+            const articles = document.querySelectorAll('article[data-testid="tweet"]');
+            for (const art of articles) {
+              const m = dom.getTweetMeta(art);
+              if (m && store.tweets.peek(m.tweetId)) {
+                targetTweet = store.tweets.peek(m.tweetId);
+                break;
+              }
+            }
+          }
+          if (!targetTweet) return null;
+          const seeded = await trafficDB.seedDemo(targetTweet);
+          scheduleRender();
+          if (typeof console !== 'undefined') {
+            console.log('[XPlus] Seeded demo 3.5h traffic curve for tweet:', targetTweet.id, seeded);
+          }
+          return seeded;
+        }
+      },
       logs: {
         get: (limit) => logger.getEntries(limit),
         text: (limit) => logger.formatText(limit),
@@ -747,7 +808,7 @@
 
   // Create singleton kernel immediately in browser MAIN world so sniffer hooks at document_start
   if (typeof window !== 'undefined' && !window.XPlus) {
-    const required = ['constants', 'i18n', 'events', 'logger', 'store', 'extractor', 'sniffer', 'dom'];
+    const required = ['constants', 'i18n', 'events', 'logger', 'store', 'trafficDB', 'extractor', 'sniffer', 'dom'];
     const missing = required.filter((k) => !root.__XPlusNS[k]);
     if (missing.length === 0) {
       const kernel = createKernel(root.__XPlusNS);

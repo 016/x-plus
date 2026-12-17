@@ -22,20 +22,20 @@ XPlus follows a **zero-extra-API, modular foundation** philosophy: keep the core
 
 ---
 
-## v0.3.0 — Author Context, Media/Data Export & Feed Declutter (Current)
+## v0.3.0 — Author Context, Media/Data Export & Feed Declutter (Shipped)
 
-- [x] **Author Profile Micro-Badges**: Optional follower-tier badge and `< 180d` new-account highlight (`New '26`) beside post timestamps to spot newly created spam/bot accounts quickly.
+- [x] **Author Profile Micro-Badges**: Optional inline follower-tier badge and `< 180d` new-account highlight (`New '26`) placed directly after `@handle`.
 - [x] **Zero-Permission Lossless Media Download**: One-click download button on media posts for original-resolution photos (`?name=orig`) and highest-bitrate `.mp4` videos (CORS blob download with automatic lossless new-tab fallback).
-- [x] **Captured Timeline Export (CSV / JSON)**: One-click export of all session-captured posts in Popup to Excel-ready UTF-8 BOM CSV (with formula-injection defense) or structured JSON.
+- [x] **Captured Timeline Export (CSV / JSON)**: One-click export of all session-captured posts in Popup to Excel-ready UTF-8 BOM CSV (with formula-injection defense & millisecond filenames) or structured JSON.
 - [x] **Feed Declutter**: Optional soft-collapse for Promoted Ad cards (virtual-scroll safe, click to expand) and one-click toggle to hide the action-bar Grok button.
 
 ---
 
-## v0.4.0 — Client-Side Local Traffic Delta Monitor (Next Standalone Phase)
+## v0.4.0 — Client-Side Local Traffic Delta Monitor (Current)
 
-- [ ] **Passive IndexedDB Snapshot Store**: Subscribe to `tweet:ingested` and persist compact `{ t, v, l, b }` snapshots (~35 bytes/sample) with per-post debouncing (e.g. 10-minute min interval) and daily/48h TTL cleanup (~0.3–1.5 MB typical footprint).
-- [ ] **Growth Delta Badges & Trend Popover**: Display inline growth deltas (e.g. `+1.2K / 2h`) when revisiting posts plus a hover trend popover showing views/likes/bookmarks growth over time.
-- [ ] **Popup Cache Controls**: Show local snapshot count / estimated footprint and a one-click clear button in Popup.
+- [x] **Passive IndexedDB Snapshot Store (`xplus_traffic_v1`)**: Subscribes to `tweet:ingested` and persists compact 5-tuple `[t, views, likes, bookmarks, reposts]` snapshots with smart debounce, 96-point thinning, 6 retention tiers (`24h / 48h / 72h / 7d / 14d / 28d`), and 3-tier stale-first eviction protecting active posts under the 20,000-record cap.
+- [x] **Action-Bar `+N` Micro-Deltas & SVG Trend Popover**: Displays compact `+N` growth indicators beside Repost, Like, Views & Bookmark counters (isolated against accidental clicks) and opens a 3-theme floating popover with 4-metric KPI cards, pure SVG Views sparkline, and snapshot history table.
+- [x] **Popup Cache Controls**: Live local snapshot stats (tracked posts, sample count & estimated size) plus one-click Clear Cache button.
 
 ---
 

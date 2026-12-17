@@ -145,7 +145,7 @@
           btn.style.background = 'transparent';
           btn.style.border = 'none';
           btn.style.padding = '0';
-          btn.style.marginLeft = isFocalDetail ? '8px' : '10px';
+          btn.style.marginLeft = isFocalDetail ? '8px' : '8px';
           btn.style.color = baseColor;
           btn.style.cursor = 'pointer';
           btn.style.transition = 'color 0.15s ease, opacity 0.15s ease';

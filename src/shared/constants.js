@@ -1,13 +1,14 @@
 (() => {
   'use strict';
 
-  const VERSION = '0.3.0';
+  const VERSION = '0.4.0';
   const STORAGE_KEY = 'xplus_config_v1';
   const CONFIG_ATTR = 'data-xplus-cfg';
   const CONFIG_EVENT = 'xplus:config-sync';
   const RPC_MAGIC = 'xplus-rpc-v1';
 
   const VIEWS_LAYOUTS = Object.freeze(['equal', 'left', 'right']);
+  const TRAFFIC_RETENTION_OPTIONS = Object.freeze([24, 48, 72, 168, 336, 672]);
   const LANGUAGES = Object.freeze(['auto', 'en', 'zh']);
 
   /** @type {Readonly<XPlusConfig>} */
@@ -29,7 +30,9 @@
     showSource: true,
     showFlags: true,
     collapseAds: false,
-    hideGrokButton: false
+    hideGrokButton: false,
+    enableTrafficMonitor: true,
+    trafficRetentionHours: 48
   });
 
   /**
@@ -77,7 +80,13 @@
       collapseAds: typeof src.collapseAds === 'boolean' ? src.collapseAds : DEFAULT_CONFIG.collapseAds,
       hideGrokButton: typeof src.hideGrokButton === 'boolean'
         ? src.hideGrokButton
-        : DEFAULT_CONFIG.hideGrokButton
+        : DEFAULT_CONFIG.hideGrokButton,
+      enableTrafficMonitor: typeof src.enableTrafficMonitor === 'boolean'
+        ? src.enableTrafficMonitor
+        : DEFAULT_CONFIG.enableTrafficMonitor,
+      trafficRetentionHours: TRAFFIC_RETENTION_OPTIONS.includes(Number(src.trafficRetentionHours))
+        ? Number(src.trafficRetentionHours)
+        : DEFAULT_CONFIG.trafficRetentionHours
     };
   }
 
@@ -88,6 +97,7 @@
     CONFIG_EVENT,
     RPC_MAGIC,
     VIEWS_LAYOUTS,
+    TRAFFIC_RETENTION_OPTIONS,
     LANGUAGES,
     DEFAULT_CONFIG,
     sanitizeConfig

@@ -32,6 +32,9 @@ test('DEFAULT_CONFIG matches restrained native defaults', () => {
   assert.equal(d.showFlags, true);
   assert.equal(d.collapseAds, false);
   assert.equal(d.hideGrokButton, false);
+  assert.equal(d.enableTrafficMonitor, true);
+  assert.equal(d.trafficRetentionHours, 48);
+  assert.deepEqual(constants.TRAFFIC_RETENTION_OPTIONS, [24, 48, 72, 168, 336, 672]);
 });
 
 test('sanitizeConfig keeps valid fields and rejects invalid values', () => {
@@ -50,9 +53,17 @@ test('sanitizeConfig keeps valid fields and rejects invalid values', () => {
   assert.equal(cfg.hideZeroBookmarks, false);
   assert.equal(cfg.showViews, true); // fallback to default
 
-  const badEnum = constants.sanitizeConfig({ viewsLayout: 'invalid', language: 'fr' });
+  const badEnum = constants.sanitizeConfig({
+    viewsLayout: 'invalid',
+    language: 'fr',
+    trafficRetentionHours: 999
+  });
   assert.equal(badEnum.viewsLayout, 'equal');
   assert.equal(badEnum.language, 'auto');
+  assert.equal(badEnum.trafficRetentionHours, 48);
+
+  const valid28d = constants.sanitizeConfig({ trafficRetentionHours: 672 });
+  assert.equal(valid28d.trafficRetentionHours, 672);
 });
 
 test('i18n resolves languages and interpolates placeholders', () => {

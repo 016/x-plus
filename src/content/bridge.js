@@ -8,6 +8,7 @@
   const CONFIG_EVENT = 'xplus:config-sync';
   const RPC_MAGIC = 'xplus-rpc-v1';
   const VIEWS_LAYOUTS = ['equal', 'left', 'right'];
+  const TRAFFIC_RETENTION_OPTIONS = [24, 48, 72, 168, 336, 672];
   const LANGUAGES = ['auto', 'en', 'zh'];
 
   const DEFAULT_CONFIG = {
@@ -28,7 +29,9 @@
     showSource: true,
     showFlags: true,
     collapseAds: false,
-    hideGrokButton: false
+    hideGrokButton: false,
+    enableTrafficMonitor: true,
+    trafficRetentionHours: 48
   };
 
   function sanitizeConfig(raw) {
@@ -71,7 +74,13 @@
       collapseAds: typeof src.collapseAds === 'boolean' ? src.collapseAds : DEFAULT_CONFIG.collapseAds,
       hideGrokButton: typeof src.hideGrokButton === 'boolean'
         ? src.hideGrokButton
-        : DEFAULT_CONFIG.hideGrokButton
+        : DEFAULT_CONFIG.hideGrokButton,
+      enableTrafficMonitor: typeof src.enableTrafficMonitor === 'boolean'
+        ? src.enableTrafficMonitor
+        : DEFAULT_CONFIG.enableTrafficMonitor,
+      trafficRetentionHours: TRAFFIC_RETENTION_OPTIONS.includes(Number(src.trafficRetentionHours))
+        ? Number(src.trafficRetentionHours)
+        : DEFAULT_CONFIG.trafficRetentionHours
     };
   }
 
@@ -174,6 +183,14 @@
     }
     if (message.type === 'xplus:export-dataset') {
       callMainWorld('export-dataset', message.payload).then(sendResponse);
+      return true;
+    }
+    if (message.type === 'xplus:traffic-stats') {
+      callMainWorld('traffic-stats').then(sendResponse);
+      return true;
+    }
+    if (message.type === 'xplus:traffic-clear') {
+      callMainWorld('traffic-clear').then(sendResponse);
       return true;
     }
     return false;

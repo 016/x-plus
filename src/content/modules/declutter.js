@@ -26,17 +26,23 @@
       return null;
     }
 
-    // If wrapped in a single-purpose direct slot wrapper inside right utility group, hide the wrapper
+    // Walk up through single-purpose wrappers inside slots.bar so hiding Grok also removes
+    // its outer placeholder slot instead of leaving an empty ~45px gap before Bookmark.
     let target = candidate;
-    const parent = candidate.parentElement;
-    if (
-      parent &&
-      parent !== slots.bar &&
-      parent.children &&
-      parent.children.length === 1 &&
-      !parent.querySelector('[data-testid="bookmark"], [data-testid="removeBookmark"]')
-    ) {
-      target = parent;
+    let curr = candidate.parentElement;
+    while (curr && curr !== slots.bar) {
+      const siblingInteractive = curr.querySelectorAll
+        ? curr.querySelectorAll('button, a, [role="button"], [role="link"]').length
+        : 2;
+      if (
+        siblingInteractive <= 1 &&
+        !(curr.querySelector && curr.querySelector('[data-testid="bookmark"], [data-testid="removeBookmark"], [data-xplus]'))
+      ) {
+        target = curr;
+        curr = curr.parentElement;
+      } else {
+        break;
+      }
     }
     return target;
   }

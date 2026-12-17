@@ -13,7 +13,7 @@
       <div class="brand-text">
         <div class="title-row">
           <h1>XPlus</h1>
-          <span class="ver" id="version-badge">v0.3.0</span>
+          <span class="ver" id="version-badge">v0.4.0</span>
         </div>
         <p data-i18n="subtitle">Open Enhancement Hub for X</p>
       </div>
@@ -106,6 +106,40 @@
           <span class="slider"></span>
         </span>
       </label>
+    </section>
+
+    <section class="group">
+      <h2 class="group-title" data-i18n="sectionTraffic">Local Traffic Monitor</h2>
+
+      <label class="row">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="enableTrafficMonitor">Track Post Growth Locally</span>
+          <span class="row-desc" data-i18n="enableTrafficMonitorDesc">Record Views, Likes, Bookmarks &amp; Reposts in IndexedDB</span>
+        </div>
+        <span class="switch">
+          <input type="checkbox" data-k="enableTrafficMonitor">
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <label class="row row-sub" data-dep="enableTrafficMonitor">
+        <div class="row-copy">
+          <span class="row-title" data-i18n="trafficRetention">Retention Window</span>
+        </div>
+        <select class="select" data-k="trafficRetentionHours">
+          <option value="24" data-i18n="ret24h">24 Hours</option>
+          <option value="48" data-i18n="ret48h">48 Hours (Default)</option>
+          <option value="72" data-i18n="ret72h">3 Days (72h)</option>
+          <option value="168" data-i18n="ret7d">7 Days</option>
+          <option value="336" data-i18n="ret14d">14 Days</option>
+          <option value="672" data-i18n="ret28d">28 Days</option>
+        </select>
+      </label>
+
+      <div class="cache-row row-sub" id="traffic-cache-row">
+        <span class="cache-meta" id="traffic-cache-meta">No local snapshots recorded yet</span>
+        <button id="traffic-clear-btn" class="cache-clear-btn" type="button" data-i18n="trafficClearBtn" disabled>Clear Cache</button>
+      </div>
     </section>
 
     <section class="group">
