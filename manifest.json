@@ -36,6 +36,7 @@
         "src/shared/constants.js",
         "src/shared/i18n.js",
         "src/content/core/events.js",
+        "src/content/core/logger.js",
         "src/content/core/store.js",
         "src/content/core/extractor.js",
         "src/content/core/sniffer.js",

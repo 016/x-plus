@@ -245,3 +245,43 @@ test('handles Redux flattened entities and promoted ad tagging', () => {
   assert.equal(store.tweets.peek('2133999999999999999').isPromoted, true);
   assert.equal(store.tweets.peek('2133888888888888888').isPromoted, undefined);
 });
+
+test('extracts user followers_count from both Redux flattened users and split GraphQL schemas', () => {
+  const store = createStore();
+  const extractor = createExtractor(store);
+
+  // 1. Split GraphQL User where legacy has no followers_count, moved to relationship_counts
+  extractor.ingestPayload({
+    __typename: 'User',
+    rest_id: '2011253849412235265',
+    core: { screen_name: 'rezoundous', name: 'Tyler', created_at: 'Wed Jan 14 01:47:50 +0000 2026' },
+    legacy: { description: 'bio only' },
+    relationship_counts: { followers_count: 1850, following_count: 210 }
+  });
+
+  const u1 = store.users.peek('2011253849412235265');
+  assert.equal(u1.followers, 1850);
+  assert.equal(u1.following, 210);
+
+  // 2. Targeted Redux entities.users payload
+  extractor.ingestPayload({
+    users: {
+      '987654321098765432': {
+        id_str: '987654321098765432',
+        screen_name: 'big_account',
+        name: 'Big Account',
+        followers_count: 6540704,
+        friends_count: 1035,
+        statuses_count: 8083,
+        is_blue_verified: true,
+        created_at: 'Tue Jun 11 08:00:00 +0000 2013'
+      }
+    }
+  }, { source: 'redux' });
+
+  const u2 = store.users.peek('987654321098765432');
+  assert.equal(u2.followers, 6540704);
+  assert.equal(u2.following, 1035);
+  assert.equal(u2.statusesCount, 8083);
+  assert.equal(u2.isBlueVerified, true);
+});

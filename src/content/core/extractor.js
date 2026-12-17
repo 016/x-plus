@@ -165,16 +165,30 @@
 
             if (isUser && validId) {
               if (hasLegacy) skipSelfExtract.add(node.legacy);
-              const createdAt = (node.core && node.core.created_at) ?? L.created_at;
+              const createdAt = (node.core && node.core.created_at) ?? L.created_at ?? node.created_at;
+              const rawFollowers =
+                node.followers_count ??
+                L.followers_count ??
+                (node.relationship_counts && node.relationship_counts.followers_count);
+              const rawFollowing =
+                node.friends_count ??
+                L.friends_count ??
+                (node.relationship_counts && node.relationship_counts.following_count);
+              const rawStatuses =
+                node.statuses_count ??
+                L.statuses_count ??
+                (node.profile_stats && node.profile_stats.statuses_count);
               const userPatch = {
-                screenName: (node.core && node.core.screen_name) ?? L.screen_name,
-                name: (node.core && node.core.name) ?? L.name,
-                followers: toNonNegativeInt(L.followers_count),
-                following: toNonNegativeInt(L.friends_count),
-                statusesCount: toNonNegativeInt(L.statuses_count),
+                screenName: (node.core && node.core.screen_name) ?? L.screen_name ?? node.screen_name,
+                name: (node.core && node.core.name) ?? L.name ?? node.name,
+                followers: toNonNegativeInt(rawFollowers),
+                following: toNonNegativeInt(rawFollowing),
+                statusesCount: toNonNegativeInt(rawStatuses),
                 createdAt,
                 createdAtMs: parseTimestampMs(createdAt),
-                isBlueVerified: typeof node.is_blue_verified === 'boolean' ? node.is_blue_verified : undefined,
+                isBlueVerified: typeof node.is_blue_verified === 'boolean'
+                  ? node.is_blue_verified
+                  : (typeof L.is_blue_verified === 'boolean' ? L.is_blue_verified : undefined),
                 verifiedType: (node.verification && node.verification.verified_type) ?? L.verified_type
               };
 

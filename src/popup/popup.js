@@ -11,12 +11,15 @@
   let lastStats = null;
   let lastRpcError = null;
   let activeTabId = null;
+  let copyFeedbackTimer = null;
+  let copyFeedbackText = '';
 
   const inputs = document.querySelectorAll('[data-k]');
   const depRows = document.querySelectorAll('[data-dep]');
   const settingsContainer = document.getElementById('settings-container');
   const langBtn = document.getElementById('lang-btn');
   const resetBtn = document.getElementById('reset-btn');
+  const copyLogBtn = document.getElementById('copy-log-btn');
   const refreshBtn = document.getElementById('refresh-btn');
   const statusBar = document.getElementById('status-bar');
   const statusLabel = document.getElementById('status-label');
@@ -43,6 +46,12 @@
     if (langBtn) {
       langBtn.textContent = tr.lang === 'zh' ? 'EN' : '中';
       langBtn.title = tr.lang === 'zh' ? 'Switch to English' : '切换为中文';
+    }
+    if (copyLogBtn) {
+      copyLogBtn.title = tr.t('copyLogTitle');
+    }
+    if (refreshBtn) {
+      refreshBtn.title = tr.t('refreshTitle');
     }
 
     renderStatusBar();
@@ -82,6 +91,7 @@
       statusMetrics.textContent = lastRpcError
         ? tr.t('statusBridgeError', { error: lastRpcError })
         : '';
+      if (copyLogBtn) copyLogBtn.hidden = true;
       if (refreshBtn) refreshBtn.hidden = true;
       return;
     }
@@ -94,10 +104,11 @@
       statusLabel.textContent = tr.t('statusActive');
     }
 
-    statusMetrics.textContent = tr.t('statusMetrics', {
+    statusMetrics.textContent = copyFeedbackText || tr.t('statusMetrics', {
       tweets: lastStats.tweetCount || 0,
       users: lastStats.userCount || 0
     });
+    if (copyLogBtn) copyLogBtn.hidden = false;
     if (refreshBtn) refreshBtn.hidden = false;
   }
 
@@ -157,6 +168,65 @@
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
       persistConfig({ ...DEFAULT_CONFIG, language: config.language });
+    });
+  }
+
+  function flashCopyFeedback(ok) {
+    const tr = getTranslator();
+    if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
+    copyFeedbackText = ok ? tr.t('copyLogSuccess') : tr.t('copyLogFailed');
+    if (copyLogBtn) copyLogBtn.classList.toggle('is-success', ok);
+    renderStatusBar();
+    copyFeedbackTimer = setTimeout(() => {
+      copyFeedbackText = '';
+      if (copyLogBtn) copyLogBtn.classList.remove('is-success');
+      renderStatusBar();
+    }, 1800);
+  }
+
+  async function writeClipboard(text) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return Boolean(ok);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  if (copyLogBtn) {
+    copyLogBtn.addEventListener('click', () => {
+      if (typeof activeTabId !== 'number') return;
+      chrome.tabs.sendMessage(
+        activeTabId,
+        { type: 'xplus:export-report', payload: { format: 'markdown' } },
+        async (resp) => {
+          if (chrome.runtime && chrome.runtime.lastError) {
+            flashCopyFeedback(false);
+            return;
+          }
+          const content = resp && resp.ok && resp.data && resp.data.content;
+          if (!content) {
+            flashCopyFeedback(false);
+            return;
+          }
+          const ok = await writeClipboard(content);
+          flashCopyFeedback(ok);
+        }
+      );
     });
   }
 

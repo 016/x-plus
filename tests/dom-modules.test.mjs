@@ -8,6 +8,7 @@ const { isTargetApiUrl } = require('../src/content/core/sniffer.js');
 const constants = require('../src/shared/constants.js');
 const i18n = require('../src/shared/i18n.js');
 const events = require('../src/content/core/events.js');
+const loggerMod = require('../src/content/core/logger.js');
 const storeMod = require('../src/content/core/store.js');
 const extractor = require('../src/content/core/extractor.js');
 const sniffer = require('../src/content/core/sniffer.js');
@@ -133,6 +134,7 @@ test('kernel registers, lists, and unregisters pluggable modules cleanly', () =>
     constants,
     i18n,
     events,
+    logger: loggerMod,
     store: storeMod,
     extractor,
     sniffer,
@@ -148,4 +150,48 @@ test('kernel registers, lists, and unregisters pluggable modules cleanly', () =>
 
   assert.equal(kernel.unregisterModule('mod-b'), true);
   assert.deepEqual(kernel.publicApi.getModules(), ['mod-a']);
+});
+
+test('ring-buffer logger enforces capacity and formats readable lines', () => {
+  const log = loggerMod.createLogger({ limit: 10, verbose: false });
+  for (let i = 1; i <= 15; i++) {
+    log.info('test', `msg-${i}`, { i });
+  }
+  assert.equal(log.size, 10);
+  const entries = log.getEntries();
+  assert.equal(entries[0].msg, 'msg-6');
+  assert.equal(entries[9].msg, 'msg-15');
+
+  const text = log.formatText(2);
+  assert.ok(text.includes('[INFO] [test] msg-14'));
+  assert.ok(text.includes('[INFO] [test] msg-15'));
+  assert.ok(!text.includes('msg-13'));
+});
+
+test('kernel exportReport produces clean Markdown and JSON diagnostic reports', () => {
+  const kernel = createKernel({
+    constants,
+    i18n,
+    events,
+    logger: loggerMod,
+    store: storeMod,
+    extractor,
+    sniffer,
+    dom
+  });
+
+  kernel.initEarly();
+  kernel.registerModule({ id: 'views', order: 10, render() {} });
+
+  const md = kernel.publicApi.exportReport('markdown');
+  assert.ok(md.includes('# XPlus Diagnostic Report (v0.1.0)'));
+  assert.ok(md.includes('## Field Coverage'));
+  assert.ok(md.includes('## Recent Logs'));
+  assert.ok(md.includes('Init early v0.1.0'));
+
+  const parsed = JSON.parse(kernel.publicApi.exportReport('json'));
+  assert.equal(parsed.version, constants.VERSION);
+  assert.deepEqual(parsed.status.modules, ['views']);
+  assert.ok(Array.isArray(parsed.recentLogs));
+  assert.ok(parsed.recentLogs.length >= 1);
 });

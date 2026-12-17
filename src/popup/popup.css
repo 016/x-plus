@@ -181,6 +181,13 @@ body {
   display: none;
 }
 
+.status-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
 .icon-btn {
   background: transparent;
   color: var(--muted);
@@ -205,6 +212,10 @@ body {
 .icon-btn:hover {
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+.icon-btn.is-success {
+  color: var(--green);
 }
 
 .content {

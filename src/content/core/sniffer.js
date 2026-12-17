@@ -106,7 +106,18 @@
           (fiber.stateNode && fiber.stateNode.store);
         if (reduxStore && typeof reduxStore.getState === 'function') {
           try {
-            onPayload(reduxStore.getState(), 'redux');
+            const state = reduxStore.getState();
+            if (state && state.entities && typeof state.entities === 'object') {
+              const targeted = {
+                tweets: state.entities.tweets && state.entities.tweets.entities,
+                users: state.entities.users && state.entities.users.entities
+              };
+              if (targeted.tweets || targeted.users) {
+                onPayload(targeted, 'redux');
+                return;
+              }
+            }
+            onPayload(state, 'redux');
           } catch (_) {}
           return;
         }

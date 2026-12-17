@@ -134,6 +134,10 @@
       callMainWorld('refresh').then(sendResponse);
       return true;
     }
+    if (message.type === 'xplus:export-report') {
+      callMainWorld('export-report', message.payload).then(sendResponse);
+      return true;
+    }
     return false;
   });
 })();

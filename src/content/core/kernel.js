@@ -11,18 +11,34 @@
     const constants = deps.constants || ns.constants;
     const i18nMod = deps.i18n || ns.i18n;
     const eventsMod = deps.events || ns.events;
+    const loggerMod = deps.logger || ns.logger;
     const storeMod = deps.store || ns.store;
     const extractorMod = deps.extractor || ns.extractor;
     const snifferMod = deps.sniffer || ns.sniffer;
     const dom = deps.dom || ns.dom;
 
     const events = eventsMod.createEventBus();
+    const logger = loggerMod
+      ? loggerMod.createLogger({ limit: 200, verbose: false })
+      : {
+          debug() {},
+          info() {},
+          warn() {},
+          error() {},
+          getEntries: () => [],
+          formatText: () => '',
+          clear() {},
+          setVerbose() {},
+          isVerbose: () => false,
+          size: 0
+        };
     const store = storeMod.createStore({ tweetLimit: 3000, userLimit: 1500 });
     const extractor = extractorMod.createExtractor(store, events);
     const sniffer = snifferMod.createSniffer((payload, source) => {
       const budget = source === 'redux' ? 90000 : source === 'fiber' ? 3500 : 45000;
       const hits = extractor.ingestPayload(payload, { maxBudget: budget, source });
       if (hits.tweets > 0 || hits.users > 0) {
+        logger.debug('ingest', `${source} payload ingested`, hits);
         scheduleRender();
       }
     });
@@ -47,6 +63,7 @@
         const prevConfig = config;
         config = next;
         translator = i18nMod.createTranslator(config.language);
+        logger.info('config', 'Config synced', { enabled: config.enabled, layout: config.viewsLayout, lang: config.language });
         events.emit('config:changed', { config, prevConfig });
         return true;
       } catch (_) {
@@ -120,17 +137,26 @@
         if (!meta) continue;
 
         let rec = store.tweets.get(meta.tweetId);
-        if (!rec || rec.views === undefined || rec.bookmarks === undefined) {
+        let author = rec ? store.getAuthorForTweet(rec) : undefined;
+        const needsReduxBackfill =
+          !rec ||
+          rec.views === undefined ||
+          rec.bookmarks === undefined ||
+          (rec.authorId && (!author || author.followers === undefined));
+
+        if (needsReduxBackfill) {
           const now = Date.now();
           if (now - lastReduxScanAt > 3000) {
             lastReduxScanAt = now;
             sniffer.scanReduxStore();
             rec = store.tweets.get(meta.tweetId);
+            author = rec ? store.getAuthorForTweet(rec) : undefined;
           }
         }
         if (!rec || rec.views === undefined || rec.bookmarks === undefined) {
           sniffer.scanArticleFiber(article);
           rec = store.tweets.get(meta.tweetId);
+          author = rec ? store.getAuthorForTweet(rec) : undefined;
         }
 
         const slots = dom.findActionSlots(article);
@@ -138,7 +164,6 @@
 
         const baseColor = dom.getMutedColor(slots.replyBtn);
         const isFocalDetail = dom.isFocalDetailTweet(article, meta, slots);
-        const author = rec ? store.getAuthorForTweet(rec) : undefined;
 
         const ctx = {
           article,
@@ -158,8 +183,8 @@
         for (const mod of orderedModules) {
           try {
             mod.render(ctx);
-          } catch (_) {
-            // Isolate individual module errors
+          } catch (err) {
+            logger.error('module', `${mod.id} render failed`, err && err.message ? err.message : String(err));
           }
         }
         processedCount++;
@@ -213,6 +238,13 @@
             clearAllInjected();
             renderTimeline();
             data = getStatus();
+          } else if (msg.type === 'export-report') {
+            const fmt = msg.payload && msg.payload.format === 'json' ? 'json' : 'markdown';
+            data = {
+              format: fmt,
+              content: exportReport(fmt),
+              status: getStatus()
+            };
           } else {
             ok = false;
             error = 'unknown_rpc_type';
@@ -236,15 +268,14 @@
       });
     }
 
-    /**
-     * Developer console diagnostic: inspect all currently visible tweets and captured hidden fields.
-     */
-    function inspectPage() {
+    function collectVisibleRows(maxRows = 25) {
       if (typeof document === 'undefined') return [];
       const rows = [];
-      document.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
+      const articles = document.querySelectorAll('article[data-testid="tweet"]');
+      for (const article of articles) {
+        if (rows.length >= maxRows) break;
         const meta = dom.getTweetMeta(article);
-        if (!meta) return;
+        if (!meta) continue;
         const t = store.tweets.peek(meta.tweetId) || {};
         const u = t.authorId ? (store.users.peek(t.authorId) || {}) : {};
         const { rate } = dom.calculateEngagement(t);
@@ -266,10 +297,157 @@
           mediaCount: t.media ? t.media.length : 0,
           promoted: Boolean(t.isPromoted)
         });
-      });
+      }
+      return rows;
+    }
+
+    function computeFieldCoverage(rows) {
+      const total = rows.length;
+      const countPresent = (pred) => rows.reduce((acc, r) => acc + (pred(r) ? 1 : 0), 0);
+      return {
+        total,
+        views: countPresent((r) => r.views !== undefined),
+        bookmarks: countPresent((r) => r.bookmarks !== undefined),
+        likes: countPresent((r) => r.likes !== undefined),
+        quotes: countPresent((r) => r.quotes !== undefined),
+        followers: countPresent((r) => r.followers !== undefined),
+        source: countPresent((r) => Boolean(r.source)),
+        edited: countPresent((r) => typeof r.edited === 'number' && r.edited > 0),
+        sensitive: countPresent((r) => r.sensitive === true),
+        noteFullText: countPresent((r) => r.hasNoteFullText),
+        media: countPresent((r) => r.mediaCount > 0)
+      };
+    }
+
+    function cell(v) {
+      if (v === undefined || v === null || v === '') return '-';
+      return String(v).replace(/\|/g, '\\|');
+    }
+
+    /**
+     * Export a clean, paste-ready diagnostic report in Markdown or JSON.
+     * @param {'markdown' | 'json'} [format='markdown']
+     * @param {{ maxRows?: number, maxLogs?: number }} [opts]
+     */
+    function exportReport(format = 'markdown', opts = {}) {
+      const status = getStatus();
+      const rows = collectVisibleRows(opts.maxRows || 25);
+      const coverage = computeFieldCoverage(rows);
+      const urlPath = typeof window !== 'undefined' && window.location
+        ? `${window.location.pathname}${window.location.search || ''}`
+        : '/';
+      const theme = dom.detectTheme();
+      const recentLogs = logger.getEntries(opts.maxLogs || 30);
+
+      if (format === 'json') {
+        return JSON.stringify(
+          {
+            generatedAt: new Date().toISOString(),
+            version: status.version,
+            urlPath,
+            theme,
+            status,
+            config,
+            fieldCoverage: coverage,
+            visibleTweets: rows,
+            recentLogs
+          },
+          null,
+          2
+        );
+      }
+
+      const lines = [
+        `# XPlus Diagnostic Report (v${status.version})`,
+        '',
+        `- **Time**: ${new Date().toISOString()}`,
+        `- **Page**: \`${urlPath}\` (Theme: \`${theme}\`)`,
+        `- **Status**: enabled=\`${status.enabled}\` · cached=\`${status.tweetCount} tweets / ${status.userCount} users\` · visible=\`${status.visibleTweets}\``,
+        `- **Modules**: ${status.modules.map((m) => `\`${m}\``).join(', ') || '-'}`,
+        `- **Config**: \`${JSON.stringify(config)}\``,
+        '',
+        `## Field Coverage (${coverage.total} visible tweets)`,
+        '',
+        `- views: ${coverage.views}/${coverage.total} | bookmarks: ${coverage.bookmarks}/${coverage.total} | likes: ${coverage.likes}/${coverage.total} | quotes: ${coverage.quotes}/${coverage.total}`,
+        `- followers: ${coverage.followers}/${coverage.total} | source: ${coverage.source}/${coverage.total} | noteFullText: ${coverage.noteFullText}/${coverage.total} | media: ${coverage.media}/${coverage.total}`,
+        `- edited (>0): ${coverage.edited}/${coverage.total} | sensitive (true): ${coverage.sensitive}/${coverage.total}`,
+        '',
+        '## Visible Tweets',
+        ''
+      ];
+
+      if (rows.length === 0) {
+        lines.push('_No tweet articles currently matched on screen._');
+      } else {
+        lines.push('| Tweet ID | Author | Followers | Views | Likes | BM | Quotes | ER% | Source | Edit | Sens | Note | Media |');
+        lines.push('| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- | ---: | :---: | :---: | ---: |');
+        for (const r of rows) {
+          lines.push(
+            `| ${cell(r.tweetId)} | ${cell(r.author)} | ${cell(r.followers)} | ${cell(r.views)} | ${cell(r.likes)} | ${cell(r.bookmarks)} | ${cell(r.quotes)} | ${r.erPct !== undefined ? `${r.erPct}%` : '-'} | ${cell(r.source)} | ${cell(r.edited)} | ${r.sensitive ? 'Y' : '-'} | ${r.hasNoteFullText ? 'Y' : '-'} | ${r.mediaCount} |`
+          );
+        }
+      }
+
+      const logText = logger.formatText(opts.maxLogs || 30);
+      lines.push('', `## Recent Logs (${recentLogs.length})`, '');
+      if (logText) {
+        lines.push('```text', logText, '```');
+      } else {
+        lines.push('_No logs recorded yet._');
+      }
+
+      return lines.join('\n');
+    }
+
+    async function copyReport(format = 'markdown', opts = {}) {
+      const text = exportReport(format, opts);
+      let copied = false;
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        }
+      } catch (_) {
+        copied = false;
+      }
+      if (!copied && typeof document !== 'undefined' && document.body) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand('copy');
+          ta.remove();
+        } catch (_) {
+          copied = false;
+        }
+      }
+      if (typeof console !== 'undefined') {
+        console.log(
+          copied
+            ? `[XPlus] Copied ${format} diagnostic report (${text.length} chars) to clipboard.`
+            : `[XPlus] Clipboard unavailable; report returned below:\n\n${text}`
+        );
+      }
+      return text;
+    }
+
+    /**
+     * Developer console diagnostic: inspect visible tweets as table, markdown, or json.
+     * @param {'table' | 'markdown' | 'json'} [format='table']
+     */
+    function inspectPage(format = 'table') {
+      if (format === 'markdown' || format === 'json') {
+        const out = exportReport(format);
+        if (typeof console !== 'undefined') console.log(out);
+        return out;
+      }
+      const rows = collectVisibleRows(50);
       if (typeof console !== 'undefined') {
         if (typeof console.table === 'function') console.table(rows);
-        console.log('[XPlus] Status:', getStatus(), 'Store:', store);
+        console.log('[XPlus] Status:', getStatus(), '| Tip: run XPlus.copyReport() or click Copy in Popup for Markdown.');
       }
       return rows;
     }
@@ -280,6 +458,7 @@
     function initEarly() {
       if (started) return;
       started = true;
+      logger.info('kernel', `Init early v${constants.VERSION}`);
       sniffer.installNetworkSniffer();
       installRpcResponder();
       syncConfigFromDOM();
@@ -304,7 +483,8 @@
       const mountObserver = () => {
         syncConfigFromDOM();
         sniffer.scanReduxStore();
-        renderTimeline();
+        const rendered = renderTimeline();
+        logger.info('kernel', 'Booted observer', { modules: Array.from(modules.keys()), rendered });
         if (typeof MutationObserver === 'function' && document.documentElement) {
           observer = new MutationObserver(() => scheduleRender());
           observer.observe(document.documentElement, { childList: true, subtree: true });
@@ -342,6 +522,20 @@
       getConfig: () => ({ ...config }),
       getStatus,
       inspectPage,
+      exportReport,
+      copyReport,
+      logs: {
+        get: (limit) => logger.getEntries(limit),
+        text: (limit) => logger.formatText(limit),
+        print: (limit) => {
+          const out = logger.formatText(limit);
+          if (typeof console !== 'undefined') console.log(out || '[XPlus] No logs yet.');
+          return out;
+        },
+        clear: () => logger.clear(),
+        enableConsole: () => logger.setVerbose(true),
+        disableConsole: () => logger.setVerbose(false)
+      },
       refresh: () => {
         sniffer.scanReduxStore();
         clearAllInjected();
@@ -370,7 +564,7 @@
 
   // Create singleton kernel immediately in browser MAIN world so sniffer hooks at document_start
   if (typeof window !== 'undefined' && !window.XPlus) {
-    const required = ['constants', 'i18n', 'events', 'store', 'extractor', 'sniffer', 'dom'];
+    const required = ['constants', 'i18n', 'events', 'logger', 'store', 'extractor', 'sniffer', 'dom'];
     const missing = required.filter((k) => !root.__XPlusNS[k]);
     if (missing.length === 0) {
       const kernel = createKernel(root.__XPlusNS);
