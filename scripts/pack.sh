@@ -15,8 +15,10 @@ zip -r "$OUT_FILE" \
   manifest.json \
   _locales \
   assets/icon-16.png \
+  assets/icon-32.png \
   assets/icon-48.png \
   assets/icon-128.png \
+  assets/icon.svg \
   src \
   -x "*.DS_Store"
 

@@ -1,8 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <rect x="4" y="4" width="120" height="120" rx="28" fill="#0B0E11" stroke="#2F3336" stroke-width="4"/>
-  <!-- Geometric X -->
-  <path d="M27 34 L43 34 L59 57 L74 34 L86 34 L65 65 L88 96 L72 96 L55 72 L38 96 L26 96 L48 64 Z" fill="#FFFFFF"/>
-  <!-- Vibrant X-Blue Plus badge -->
-  <rect x="92" y="24" width="9" height="29" rx="4.5" fill="#1D9BF0"/>
-  <rect x="82" y="34" width="29" height="9" rx="4.5" fill="#1D9BF0"/>
+  <defs>
+    <linearGradient id="xplus-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#191D24"/>
+      <stop offset="100%" stop-color="#0B0E12"/>
+    </linearGradient>
+    <linearGradient id="xplus-orange" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FF6B00"/>
+      <stop offset="100%" stop-color="#FF9500"/>
+    </linearGradient>
+    <mask id="xplus-plate-mask">
+      <rect x="0" y="0" width="128" height="128" fill="#FFFFFF"/>
+      <rect x="96.5" y="0" width="32" height="30.5" fill="#000000"/>
+    </mask>
+    <clipPath id="xplus-plate-clip">
+      <rect x="2" y="8" width="116" height="116" rx="26"/>
+    </clipPath>
+  </defs>
+  <!-- Clean borderless obsidian squircle plate -->
+  <rect x="2" y="8" width="116" height="116" rx="26" fill="url(#xplus-bg)" mask="url(#xplus-plate-mask)"/>
+  <!-- Heroic enlarged sharp X-native geometry -->
+  <polygon points="75,28 89,28 26,114 12,114" fill="#FFFFFF"/>
+  <polygon points="12,28 38,28 90,114 64,114" fill="url(#xplus-bg)"/>
+  <path d="M12 28 H38 L90 114 H64 Z M23.8 35.5 L66.6 106.5 H77.2 L34.4 35.5 Z" fill="#FFFFFF" fill-rule="evenodd"/>
+  <!-- Subtle dark separation behind white sticker stroke where it overlaps X -->
+  <g clip-path="url(#xplus-plate-clip)">
+    <rect x="78.7" y="-2" width="35.6" height="66" rx="12" fill="#0D1015"/>
+    <rect x="63" y="12.7" width="66" height="35.6" rx="12" fill="#0D1015"/>
+  </g>
+  <!-- Bold pure-white outer sticker stroke around the vivid orange "+" -->
+  <rect x="81.7" y="0" width="29.6" height="61" rx="9.5" fill="#FFFFFF"/>
+  <rect x="66" y="15.7" width="61" height="29.6" rx="9.5" fill="#FFFFFF"/>
+  <!-- Vivid orange "+" core -->
+  <rect x="88.7" y="7" width="15.6" height="47" rx="3.5" fill="url(#xplus-orange)"/>
+  <rect x="73" y="22.7" width="47" height="15.6" rx="3.5" fill="url(#xplus-orange)"/>
 </svg>

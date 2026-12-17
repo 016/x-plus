@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency PNG icon generator for XPlus (16, 48, 128).
- * Uses 4x supersampling + pure Node zlib PNG encoding for crisp edges.
+ * Zero-dependency high-precision PNG icon generator for XPlus (16, 32, 48, 128).
+ * Borderless obsidian squircle + enlarged sharp white X + vivid orange "+" wrapped in
+ * a crisp white sticker outline for high contrast on both light-gray and dark toolbars.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,7 +54,7 @@ function encodePngRGBA(width, height, rgba) {
   const stride = width * 4;
   const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y++) {
-    raw[y * (stride + 1)] = 0; // filter: None
+    raw[y * (stride + 1)] = 0;
     rgba.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
   }
 
@@ -66,6 +67,14 @@ function encodePngRGBA(width, height, rgba) {
   ]);
 }
 
+function clamp01(t) {
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
 function sdRoundedBox(px, py, bx, by, r) {
   const qx = Math.abs(px) - bx + r;
   const qy = Math.abs(py) - by + r;
@@ -76,72 +85,176 @@ function sdRoundedBox(px, py, bx, by, r) {
   );
 }
 
-function sdSegment(px, py, ax, ay, bx, by) {
-  const pax = px - ax;
-  const pay = py - ay;
-  const bax = bx - ax;
-  const bay = by - ay;
-  const h = Math.max(0, Math.min(1, (pax * bax + pay * bay) / (bax * bax + bay * bay)));
-  return Math.hypot(pax - bax * h, pay - bay * h);
+/**
+ * Exact point-in-convex-quad test (vertices in clockwise order in screen coords).
+ */
+function insideQuad(px, py, poly) {
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    const cross = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1);
+    if (cross === 0) continue;
+    const s = cross > 0 ? 1 : -1;
+    if (sign === 0) sign = s;
+    else if (sign !== s) return false;
+  }
+  return true;
 }
 
 /**
- * Evaluate normalized icon color at (u, v) in [0, 1] x [0, 1].
- * Returns [r, g, b, a] in 0..255.
+ * Size-tuned geometry in 0..128 canonical space.
+ * Crisp white outer stroke wraps the vivid orange "+" while maintaining clear black separation from X.
  */
-function sampleIcon(u, v) {
-  const cx = u - 0.5;
-  const cy = v - 0.5;
+function getProfile(size) {
+  if (size <= 16) {
+    return {
+      plateCx: 60,
+      plateCy: 68,
+      bgHalf: 60,
+      cornerR: 24,
+      hollowSlit: false,
+      xMain: [[10, 30], [36, 30], [88, 116], [62, 116]],
+      xCross: [[70, 30], [88, 30], [28, 116], [10, 116]],
+      xSlit: null,
+      plusCx: 96,
+      plusCy: 31,
+      plusHalfLen: 22.0,
+      plusHalfThick: 7.8,
+      plusR: 2.0,
+      whiteStroke: 8.0,
+      sepGap: 4.0
+    };
+  }
+  if (size <= 32) {
+    return {
+      plateCx: 60,
+      plateCy: 66,
+      bgHalf: 58,
+      cornerR: 26,
+      hollowSlit: false,
+      xMain: [[11, 29], [37, 29], [89, 115], [63, 115]],
+      xCross: [[73, 29], [89, 29], [27, 115], [11, 115]],
+      xSlit: null,
+      plusCx: 96,
+      plusCy: 31,
+      plusHalfLen: 23.0,
+      plusHalfThick: 8.0,
+      plusR: 3.2,
+      whiteStroke: 7.6,
+      sepGap: 3.5
+    };
+  }
+  // 48px and 128px: heroic enlarged X-native double-ribbon + overlapping white-outlined orange "+"
+  return {
+    plateCx: 60,
+    plateCy: 66,
+    bgHalf: 58,
+    cornerR: 26,
+    hollowSlit: true,
+    xMain: [[12, 28], [38, 28], [90, 114], [64, 114]],
+    xCross: [[75, 28], [89, 28], [26, 114], [12, 114]],
+    xSlit: [[23.8, 35.5], [34.4, 35.5], [77.2, 106.5], [66.6, 106.5]],
+    plusCx: 96.5,
+    plusCy: 30.5,
+    plusHalfLen: 23.5,
+    plusHalfThick: 7.8,
+    plusR: 3.5,
+    whiteStroke: 7.0,
+    sepGap: 3.2
+  };
+}
 
-  // Outer squircle background
-  const bgDist = sdRoundedBox(cx, cy, 0.468, 0.468, 0.215);
-  if (bgDist > 0) return [0, 0, 0, 0];
+/**
+ * Evaluate borderless obsidian + white X + white-outlined vivid orange "+" at (x, y) in [0, 128].
+ */
+function sampleIcon(x, y, profile) {
+  // 1. Vivid orange "+" core (#FF6B00 -> #FF9500)
+  const pv = sdRoundedBox(
+    x - profile.plusCx,
+    y - profile.plusCy,
+    profile.plusHalfThick,
+    profile.plusHalfLen,
+    profile.plusR
+  );
+  const ph = sdRoundedBox(
+    x - profile.plusCx,
+    y - profile.plusCy,
+    profile.plusHalfLen,
+    profile.plusHalfThick,
+    profile.plusR
+  );
+  const plusDist = Math.min(pv, ph);
 
-  // Subtle dark border (#2F3336) around dark background (#0B0E11)
-  let r = 11;
-  let g = 14;
-  let b = 17;
-  if (bgDist > -0.032) {
-    r = 47;
-    g = 51;
-    b = 54;
+  if (plusDist <= 0) {
+    const pT = clamp01(
+      ((x - (profile.plusCx - profile.plusHalfLen)) + ((profile.plusCy + profile.plusHalfLen) - y)) /
+      (profile.plusHalfLen * 4)
+    );
+    const pr = 255;
+    const pg = Math.round(lerp(107, 152, pT));
+    const pb = Math.round(lerp(0, 8, pT));
+    return [pr, pg, pb, 255];
   }
 
-  // Crisp white geometric "X" shifted slightly left-bottom to leave breathing room for "+"
-  const strokeMain = 0.062;
-  const strokeThin = 0.052;
-  const d1 = sdSegment(u, v, 0.24, 0.30, 0.56, 0.74) - strokeMain;
-  const d2 = sdSegment(u, v, 0.55, 0.30, 0.23, 0.74) - strokeThin;
-  if (d1 <= 0 || d2 <= 0) {
+  // 2. Crisp pure-white outer stroke wrapping the "+" (exact uniform SDF offset!)
+  if (plusDist <= profile.whiteStroke) {
     return [255, 255, 255, 255];
   }
 
-  // Vibrant X-Blue "+" in top-right quadrant (#1D9BF0) with clean separation
-  const plusCx = 0.765;
-  const plusCy = 0.285;
-  const pv = sdRoundedBox(u - plusCx, v - plusCy, 0.034, 0.105, 0.022);
-  const ph = sdRoundedBox(u - plusCx, v - plusCy, 0.105, 0.034, 0.022);
-  if (pv <= 0 || ph <= 0) {
-    return [29, 155, 240, 255];
+  // Keep the outer top-right corner pocket behind "+" 100% transparent (zero stray corner speck)
+  if (x >= profile.plusCx && y <= profile.plusCy) {
+    return [0, 0, 0, 0];
   }
 
-  return [r, g, b, 255];
+  // 3. Clean borderless obsidian squircle plate (#191D24 -> #0B0E12)
+  const bgDist = sdRoundedBox(
+    x - profile.plateCx,
+    y - profile.plateCy,
+    profile.bgHalf,
+    profile.bgHalf,
+    profile.cornerR
+  );
+  if (bgDist > 0) return [0, 0, 0, 0];
+
+  const diagT = clamp01((x + y) / 256);
+  const bgR = Math.round(lerp(25, 11, diagT));
+  const bgG = Math.round(lerp(29, 14, diagT));
+  const bgB = Math.round(lerp(36, 18, diagT));
+
+  // 4. Heroic enlarged crisp white geometric X (cleanly separated where "+" badge overlaps)
+  if (plusDist <= profile.whiteStroke + profile.sepGap) {
+    return [bgR, bgG, bgB, 255];
+  }
+  const inMain = insideQuad(x, y, profile.xMain);
+  const inCross = insideQuad(x, y, profile.xCross);
+  const inSlit = profile.hollowSlit && profile.xSlit ? insideQuad(x, y, profile.xSlit) : false;
+
+  if (inMain) {
+    return inSlit ? [bgR, bgG, bgB, 255] : [255, 255, 255, 255];
+  }
+  if (inCross) {
+    return [255, 255, 255, 255];
+  }
+
+  return [bgR, bgG, bgB, 255];
 }
 
 function renderIcon(size) {
-  const ss = 4; // 4x4 supersampling
+  const ss = size <= 32 ? 8 : 6;
+  const profile = getProfile(size);
   const rgba = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
       let rr = 0;
       let gg = 0;
       let bb = 0;
       let aa = 0;
       for (let sy = 0; sy < ss; sy++) {
         for (let sx = 0; sx < ss; sx++) {
-          const u = (x + (sx + 0.5) / ss) / size;
-          const v = (y + (sy + 0.5) / ss) / size;
-          const [r, g, b, a] = sampleIcon(u, v);
+          const cx = ((px + (sx + 0.5) / ss) / size) * 128;
+          const cy = ((py + (sy + 0.5) / ss) / size) * 128;
+          const [r, g, b, a] = sampleIcon(cx, cy, profile);
           const alpha = a / 255;
           rr += r * alpha;
           gg += g * alpha;
@@ -151,13 +264,13 @@ function renderIcon(size) {
       }
       const samples = ss * ss;
       const outA = aa / samples;
-      const idx = (y * size + x) * 4;
+      const idx = (py * size + px) * 4;
       if (outA > 0.001) {
         const norm = aa / 255;
-        rgba[idx] = Math.round(rr / norm);
-        rgba[idx + 1] = Math.round(gg / norm);
-        rgba[idx + 2] = Math.round(bb / norm);
-        rgba[idx + 3] = Math.round(outA);
+        rgba[idx] = Math.min(255, Math.round(rr / norm));
+        rgba[idx + 1] = Math.min(255, Math.round(gg / norm));
+        rgba[idx + 2] = Math.min(255, Math.round(bb / norm));
+        rgba[idx + 3] = Math.min(255, Math.round(outA));
       }
     }
   }
@@ -165,7 +278,7 @@ function renderIcon(size) {
 }
 
 fs.mkdirSync(ASSETS_DIR, { recursive: true });
-for (const size of [16, 48, 128]) {
+for (const size of [16, 32, 48, 128]) {
   const outPath = path.join(ASSETS_DIR, `icon-${size}.png`);
   fs.writeFileSync(outPath, renderIcon(size));
   console.log(`Generated ${outPath}`);
