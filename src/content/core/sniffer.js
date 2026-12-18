@@ -12,6 +12,271 @@
   }
 
   /**
+   * Detect a React Router v4/v5 `history` or v6 `navigator` object (excluding native window.history).
+   * @param {unknown} candidate
+   */
+  function isRouterHistory(candidate) {
+    if (!candidate || typeof candidate !== 'object') return false;
+    if (typeof window !== 'undefined' && candidate === window.history) return false;
+    if (typeof candidate.push !== 'function' || typeof candidate.replace !== 'function') {
+      return false;
+    }
+    if (typeof candidate.goBack === 'function') return true;
+    const hasLocation = Boolean(candidate.location && typeof candidate.location.pathname === 'string');
+    if (
+      hasLocation &&
+      (typeof candidate.listen === 'function' || typeof candidate.createHref === 'function')
+    ) {
+      return true;
+    }
+    if (typeof candidate.go === 'function' && typeof candidate.createHref === 'function') {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Inspect a single React Fiber node for an attached React Router history/navigator instance.
+   * @param {Record<string, any> | null | undefined} fiber
+   */
+  function extractRouterFromFiber(fiber) {
+    if (!fiber || typeof fiber !== 'object') return null;
+    try {
+      const props = fiber.memoizedProps;
+      if (props && typeof props === 'object') {
+        if (isRouterHistory(props.history)) return props.history;
+        if (isRouterHistory(props.navigator)) return props.navigator;
+        if (props.router && isRouterHistory(props.router.history)) return props.router.history;
+        if (isRouterHistory(props.router)) return props.router;
+        const val = props.value;
+        if (val && typeof val === 'object') {
+          if (isRouterHistory(val)) return val;
+          if (isRouterHistory(val.history)) return val.history;
+          if (isRouterHistory(val.navigator)) return val.navigator;
+          if (val.router && isRouterHistory(val.router.history)) return val.router.history;
+        }
+      }
+      const sn = fiber.stateNode;
+      if (
+        sn &&
+        typeof sn === 'object' &&
+        !(typeof Element !== 'undefined' && sn instanceof Element)
+      ) {
+        if (isRouterHistory(sn.history)) return sn.history;
+        if (sn.props && isRouterHistory(sn.props.history)) return sn.props.history;
+        if (sn.context && typeof sn.context === 'object') {
+          if (isRouterHistory(sn.context.history)) return sn.context.history;
+          if (sn.context.router && isRouterHistory(sn.context.router.history)) {
+            return sn.context.router.history;
+          }
+        }
+      }
+    } catch (_) {
+      // Ignore hostile getters/proxies on host React objects
+    }
+    return null;
+  }
+
+  function getElementFiber(el) {
+    if (!el || typeof el !== 'object') return null;
+    try {
+      const key = Object.keys(el).find(
+        (k) => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')
+      );
+      return key ? el[key] : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function findRouterWalkingUp(el, maxHops = 300) {
+    if (!el || typeof el !== 'object') return null;
+    let startFiber = null;
+    let domNode = el;
+    for (let i = 0; i < 6 && domNode && !startFiber; i++) {
+      startFiber = getElementFiber(domNode);
+      domNode = domNode.parentElement || null;
+    }
+    if (!startFiber) return null;
+
+    let curr = startFiber;
+    let hops = 0;
+    while (curr && hops < maxHops) {
+      const found = extractRouterFromFiber(curr);
+      if (found) return found;
+      curr = curr.return;
+      hops++;
+    }
+    return null;
+  }
+
+  /**
+   * Locate X's in-memory React Router history/navigator without touching X's DOM.
+   * Pass 1 walks up from a React-managed anchor (e.g. tweet article / native Link);
+   * Pass 2 falls back to bounded BFS from #react-root.
+   * @param {Element | null} [anchorEl]
+   */
+  function findReactRouterHistory(anchorEl) {
+    if (anchorEl && typeof anchorEl === 'object') {
+      if (typeof anchorEl.querySelector === 'function') {
+        const nativeLink = anchorEl.querySelector('a[href*="/status/"]:not([data-xplus-views])');
+        if (nativeLink) {
+          const fromLink = findRouterWalkingUp(nativeLink);
+          if (fromLink) return fromLink;
+        }
+      }
+      const fromAnchor = findRouterWalkingUp(anchorEl);
+      if (fromAnchor) return fromAnchor;
+    }
+
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') {
+      return null;
+    }
+    const rootEl = document.getElementById('react-root');
+    if (!rootEl) return null;
+
+    const key = Object.keys(rootEl).find(
+      (k) => k.startsWith('__reactContainer$') || k.startsWith('_reactRootContainer')
+    );
+    if (!key) return null;
+
+    const container = rootEl[key];
+    const startFiber =
+      (container && container._internalRoot && container._internalRoot.current) || container;
+    if (!startFiber || typeof startFiber !== 'object') return null;
+
+    const queue = [startFiber];
+    let head = 0;
+    let steps = 0;
+    while (head < queue.length && steps < 1500) {
+      const fiber = queue[head++];
+      if (!fiber) continue;
+      steps++;
+      const found = extractRouterFromFiber(fiber);
+      if (found) return found;
+      if (fiber.child) queue.push(fiber.child);
+      if (fiber.sibling) queue.push(fiber.sibling);
+    }
+    return null;
+  }
+
+  function getLocationPath(loc) {
+    if (!loc || typeof loc.pathname !== 'string') return '';
+    return `${loc.pathname}${loc.search || ''}${loc.hash || ''}`;
+  }
+
+  function getCurrentWindowPath() {
+    if (typeof window === 'undefined' || !window.location) return '';
+    return getLocationPath(window.location);
+  }
+
+  function normalizeSameOriginPath(rawTarget) {
+    if (typeof rawTarget !== 'string') return '';
+    const trimmed = rawTarget.trim();
+    if (!trimmed) return '';
+    try {
+      const origin =
+        typeof window !== 'undefined' && window.location && window.location.origin
+          ? window.location.origin
+          : 'https://x.com';
+      const u = new URL(trimmed, origin);
+      if (u.origin !== origin) return '';
+      return `${u.pathname}${u.search}${u.hash}`;
+    } catch (_) {
+      return trimmed.startsWith('/') ? trimmed : '';
+    }
+  }
+
+  function runSpaNavigation(targetPath, opts = {}, routerRef) {
+    const normalizedTarget = normalizeSameOriginPath(targetPath);
+    if (!normalizedTarget) return { ok: false, method: 'none' };
+
+    const anchorEl = opts && opts.anchorEl ? opts.anchorEl : null;
+    const winBefore = getCurrentWindowPath();
+    if (winBefore && winBefore === normalizedTarget) {
+      return { ok: true, method: 'noop' };
+    }
+
+    // Strategy 1 (Primary): Call X's React Router history.push with previousPath state
+    // so X keeps the timeline mounted underneath and opens the native modal overlay in-place.
+    let wasCached = Boolean(routerRef && isRouterHistory(routerRef.current));
+    let router = wasCached ? routerRef.current : null;
+    if (!router) {
+      router = findReactRouterHistory(anchorEl);
+      if (router && routerRef) routerRef.current = router;
+    }
+
+    const previousPath = (router && getLocationPath(router.location)) || winBefore || '/';
+
+    const tryRouterPush = (candidate) => {
+      if (!candidate) return null;
+      const routerBefore = getLocationPath(candidate.location);
+      if (routerBefore === normalizedTarget) {
+        return { ok: true, method: 'noop' };
+      }
+      try {
+        candidate.push(normalizedTarget, { previousPath });
+        const winAfter = getCurrentWindowPath();
+        const routerAfter = getLocationPath(candidate.location);
+        const movedWindow = Boolean(
+          winAfter && (winAfter === normalizedTarget || (winBefore && winAfter !== winBefore))
+        );
+        const movedRouter = Boolean(
+          routerAfter &&
+            (routerAfter === normalizedTarget || (routerBefore && routerAfter !== routerBefore))
+        );
+        if (movedWindow || movedRouter) {
+          return { ok: true, method: 'react-router' };
+        }
+      } catch (_) {
+        // Ignore and allow fallback
+      }
+      return null;
+    };
+
+    if (router) {
+      const firstTry = tryRouterPush(router);
+      if (firstTry) return firstTry;
+      if (routerRef) routerRef.current = null;
+      if (wasCached) {
+        const freshRouter = findReactRouterHistory(anchorEl);
+        if (freshRouter && freshRouter !== router) {
+          if (routerRef) routerRef.current = freshRouter;
+          const retryRes = tryRouterPush(freshRouter);
+          if (retryRes) return retryRes;
+          if (routerRef) routerRef.current = null;
+        }
+      }
+    }
+
+    // Strategy 2 (Fallback): HTML5 pushState + synthetic popstate so history's window listener updates Router
+    if (
+      typeof window !== 'undefined' &&
+      window.history &&
+      typeof window.history.pushState === 'function' &&
+      typeof window.dispatchEvent === 'function'
+    ) {
+      try {
+        const histState = {
+          key: Math.random().toString(36).slice(2, 8),
+          state: { previousPath }
+        };
+        window.history.pushState(histState, '', normalizedTarget);
+        const popEvent =
+          typeof PopStateEvent === 'function'
+            ? new PopStateEvent('popstate', { state: histState })
+            : new Event('popstate');
+        window.dispatchEvent(popEvent);
+        return { ok: true, method: 'popstate-fallback' };
+      } catch (_) {
+        // Fall through to browser native navigation
+      }
+    }
+
+    return { ok: false, method: 'none' };
+  }
+
+  /**
    * Create the zero-extra-request passive sniffer (XHR + fetch + Redux/Fiber fallback).
    * @param {(payload: unknown, source: 'network' | 'redux' | 'fiber') => void} onPayload
    */
@@ -22,6 +287,7 @@
     let reduxSubTimer = null;
     let lastTweetsRef = null;
     let lastUsersRef = null;
+    const routerRef = { current: null };
 
     function resolveUrlString(url) {
       if (typeof url === 'string') return url;
@@ -201,6 +467,11 @@
       subscribedStore = null;
       lastTweetsRef = null;
       lastUsersRef = null;
+      routerRef.current = null;
+    }
+
+    function navigateSpa(targetPath, opts = {}) {
+      return runSpaNavigation(targetPath, opts, routerRef);
     }
 
     /**
@@ -234,13 +505,22 @@
       installNetworkSniffer,
       scanReduxStore,
       scanArticleFiber,
+      navigateSpa,
       disconnect
     };
   }
 
+  function navigateSpa(targetPath, opts = {}) {
+    return runSpaNavigation(targetPath, opts, null);
+  }
+
   const exported = Object.freeze({
     createSniffer,
-    isTargetApiUrl
+    isTargetApiUrl,
+    isRouterHistory,
+    extractRouterFromFiber,
+    findReactRouterHistory,
+    navigateSpa
   });
 
   const root = typeof globalThis !== 'undefined' ? globalThis : window;

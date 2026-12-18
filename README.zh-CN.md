@@ -8,7 +8,7 @@
     告别同时装四五个插件的卡顿与风险：零额外 X 请求、仅 1 个权限，原位还原被隐藏的曝光/收藏/粉丝数据，拓展计算互动率、干货比、破圈倍率与本地流量趋势，并支持一键复制长文 Markdown 与无损原图视频下载。
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-v0.5.0-FF7A00?style=flat-square" alt="版本 v0.5.0" />
+    <img src="https://img.shields.io/badge/version-v0.5.1-FF7A00?style=flat-square" alt="版本 v0.5.1" />
     <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-1D9BF0?style=flat-square" alt="Manifest V3" />
     <img src="https://img.shields.io/badge/权限-仅%20storage-00BA7C?style=flat-square" alt="仅申请 storage 权限" />
     <img src="https://img.shields.io/badge/构建-零依赖免编译-2F3336?style=flat-square" alt="零依赖免编译" />
@@ -73,7 +73,7 @@
 
 ---
 
-## 核心功能一览（v0.5.0）
+## 核心功能一览（v0.5.1）
 
 功能分组与扩展弹窗的 **4 个标签页** 一一对应，打开即用、按需开关：
 
@@ -177,7 +177,7 @@ window.XPlus.traffic.seedDemo();
 
 ```bash
 node --test tests/*.test.mjs
-./scripts/pack.sh   # 输出 dist/x-plus-v0.5.0.zip
+./scripts/pack.sh   # 输出 dist/x-plus-v0.5.1.zip
 ```
 
 ---

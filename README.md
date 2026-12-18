@@ -8,7 +8,7 @@
     <strong>你的 X 全能增强助手</strong> —— 一个插件搞定<strong>隐藏数据显影</strong>、<strong>拓展数据洞察</strong>、存素材与去广告，装这一个就够了。
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-v0.5.0-FF7A00?style=flat-square" alt="Version v0.5.0" />
+    <img src="https://img.shields.io/badge/version-v0.5.1-FF7A00?style=flat-square" alt="Version v0.5.1" />
     <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-1D9BF0?style=flat-square" alt="Manifest V3" />
     <img src="https://img.shields.io/badge/permissions-storage%20only-00BA7C?style=flat-square" alt="Storage Permission Only" />
     <img src="https://img.shields.io/badge/build-zero%20deps-2F3336?style=flat-square" alt="Zero Build" />
@@ -75,7 +75,7 @@ Tired of juggling 4–5 extensions just to see views, download videos, copy long
 
 ---
 
-## What's Included (v0.5.0)
+## What's Included (v0.5.1)
 
 Features are organized 1-to-1 with the **4-Tab Workbench Popup**:
 
@@ -177,7 +177,7 @@ Run the zero-dependency unit test suite (Node.js 18+) and build a clean store ar
 
 ```bash
 node --test tests/*.test.mjs
-./scripts/pack.sh   # -> dist/x-plus-v0.5.0.zip
+./scripts/pack.sh   # -> dist/x-plus-v0.5.1.zip
 ```
 
 ---

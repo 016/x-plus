@@ -1,6 +1,8 @@
 (() => {
   'use strict';
 
+  const root = typeof globalThis !== 'undefined' ? globalThis : window;
+
   const VIEWS_ICON_PATH =
     'M8.75 21V3h2v18h-2zM18 21V8.5h2V21h-2zM4 21l.004-10h2L6 21H4zm9.248 0v-7h2v7h-2z';
   const HOVER_BLUE = 'rgb(29, 155, 240)';
@@ -253,6 +255,40 @@
           });
           link.addEventListener('click', (e) => {
             e.stopPropagation();
+
+            // Preserve native browser behavior for modified / non-primary clicks (Cmd/Ctrl+Click, middle-click, etc.)
+            if (
+              e.defaultPrevented ||
+              (typeof e.button === 'number' && e.button !== 0) ||
+              e.metaKey ||
+              e.ctrlKey ||
+              e.shiftKey ||
+              e.altKey
+            ) {
+              return;
+            }
+
+            const href = link.getAttribute('href');
+            if (!href) return;
+
+            const nav =
+              (typeof link.__xplusNavigateSpa === 'function' && link.__xplusNavigateSpa) ||
+              (root.__XPlusNS &&
+                root.__XPlusNS.sniffer &&
+                typeof root.__XPlusNS.sniffer.navigateSpa === 'function'
+                ? root.__XPlusNS.sniffer.navigateSpa
+                : null);
+            if (!nav) return;
+
+            try {
+              const currentArticle = typeof link.closest === 'function' ? link.closest('article') : null;
+              const res = nav(href, { anchorEl: currentArticle || link.parentElement || link });
+              if (res && res.ok) {
+                e.preventDefault();
+              }
+            } catch (_) {
+              // Fall back gracefully to native <a href> navigation
+            }
           });
 
           slot.appendChild(link);
@@ -302,6 +338,7 @@
         slot.setAttribute('data-xplus-tid', meta.tweetId);
         if (link) {
           link.__xplusBaseColor = baseColor;
+          link.__xplusNavigateSpa = typeof ctx.navigateSpa === 'function' ? ctx.navigateSpa : null;
           if (!link.__xplusHovered && link.style.color !== baseColor) {
             link.style.color = baseColor;
           }
@@ -341,7 +378,6 @@
 
   const exported = Object.freeze({ createViewsModule });
 
-  const root = typeof globalThis !== 'undefined' ? globalThis : window;
   root.__XPlusNS = root.__XPlusNS || {};
   root.__XPlusNS.viewsModule = exported;
 

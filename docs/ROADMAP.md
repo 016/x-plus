@@ -46,11 +46,17 @@ XPlus follows a **zero-extra-API, modular foundation** philosophy: keep the core
 
 ---
 
-## v0.5.0 — 4-Tab Workbench Popup, Zero-Permission Update Check & Feedback Hub (Current)
+## v0.5.0 — 4-Tab Workbench Popup, Zero-Permission Update Check & Feedback Hub (Shipped)
 
 - [x] **368px 4-Tab Segmented Popup**: Reorganized all 18 settings and tools into `Metrics`, `Display`, `Data`, and `About` tabs with keyboard/ARIA navigation so every panel fits comfortably with minimal scrolling.
 - [x] **Zero-Permission Version Check**: Checks GitHub Releases API (with automatic fallback to `main/manifest.json`) using a 24h local cache plus manual "Check Now" refresh — strictly maintaining `permissions: ["storage"]` only — and highlights available updates on both the header badge and `About` tab.
 - [x] **Community & Diagnostic-Assisted Issue Hub**: 2×2 link cards in `About` + persistent 4-icon footer for GitHub Issues (`016/x-plus/issues`), X (`@DPIT_HQ`), Website (`dpit.lib00.com`), and GitHub Repo, plus one-click "Copy Diagnostic Report & Open Issue".
+
+---
+
+## v0.5.1 — In-Page Native Post Analytics SPA Modal Fix (Current)
+
+- [x] **In-Page Post Analytics Modal Routing**: Clicking the restored timeline Views button (`[data-xplus-views]`) now navigates via X's internal React Router `history.push` (with `popstate` fallback and graceful native fallback) instead of triggering a full page reload, opening X's native Post Analytics / Views overlay directly over the timeline while preserving scroll position, modifier-click new-tab behavior, virtual-scroll recycling safety, and existing `+N` traffic trend popovers.
 
 ---
 

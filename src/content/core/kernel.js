@@ -68,6 +68,15 @@
       routeTimers = [];
     }
 
+    function navigateSpa(targetPath, opts = {}) {
+      if (typeof sniffer.navigateSpa === 'function') {
+        const res = sniffer.navigateSpa(targetPath, opts);
+        logger.debug('route', 'SPA navigate', { targetPath, ok: res.ok, method: res.method });
+        return res;
+      }
+      return { ok: false, method: 'none' };
+    }
+
     function handleRouteChange() {
       if (typeof window === 'undefined' || !window.location) return;
       const nextHref = window.location.href;
@@ -372,7 +381,8 @@
           store,
           trafficDB,
           dom,
-          i18n: translator
+          i18n: translator,
+          navigateSpa
         };
 
         for (const mod of orderedModules) {
