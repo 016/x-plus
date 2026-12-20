@@ -466,12 +466,14 @@ test('traffic-monitor renders compact outer badges, 2-line popover header, click
   };
 
   try {
-    const t1156 = Date.parse('2026-12-20T11:56:00+08:00');
-    const t2058 = Date.parse('2026-12-20T20:58:00+08:00');
-    const t2152 = Date.parse('2026-12-20T21:52:00+08:00');
-    const t0319 = Date.parse('2026-12-21T03:19:00+08:00');
-    const t0329 = Date.parse('2026-12-21T03:29:00+08:00');
-    const t0338 = Date.parse('2026-12-21T03:38:00+08:00');
+    const min = 60 * 1000;
+    const now = Date.now();
+    const t0338 = now - 2 * min;
+    const t0329 = t0338 - 9 * min;
+    const t0319 = t0338 - 19 * min;
+    const t2152 = t0338 - (5 * 60 + 46) * min;
+    const t2058 = t2152 - 54 * min;
+    const t1156 = t0338 - (15 * 60 + 42) * min;
 
     const samples = [
       [t1156, 43, 0, 0, 0],
