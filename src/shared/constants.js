@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '0.5.1';
+  const VERSION = '0.6.0';
   const STORAGE_KEY = 'xplus_config_v1';
   const VERSION_CACHE_KEY = 'xplus_version_cache_v1';
   const CONFIG_ATTR = 'data-xplus-cfg';
@@ -20,6 +20,7 @@
 
   const VIEWS_LAYOUTS = Object.freeze(['equal', 'left', 'right']);
   const TRAFFIC_RETENTION_OPTIONS = Object.freeze([24, 48, 72, 168, 336, 672]);
+  const TRAFFIC_ANCHOR_OPTIONS = Object.freeze([30, 60, 90, 120]);
   const LANGUAGES = Object.freeze(['auto', 'en', 'zh']);
 
   /** @type {Readonly<XPlusConfig>} */
@@ -43,6 +44,7 @@
     collapseAds: false,
     hideGrokButton: false,
     enableTrafficMonitor: true,
+    trafficAnchorMinutes: 60,
     trafficRetentionHours: 48
   });
 
@@ -95,6 +97,9 @@
       enableTrafficMonitor: typeof src.enableTrafficMonitor === 'boolean'
         ? src.enableTrafficMonitor
         : DEFAULT_CONFIG.enableTrafficMonitor,
+      trafficAnchorMinutes: TRAFFIC_ANCHOR_OPTIONS.includes(Number(src.trafficAnchorMinutes))
+        ? Number(src.trafficAnchorMinutes)
+        : DEFAULT_CONFIG.trafficAnchorMinutes,
       trafficRetentionHours: TRAFFIC_RETENTION_OPTIONS.includes(Number(src.trafficRetentionHours))
         ? Number(src.trafficRetentionHours)
         : DEFAULT_CONFIG.trafficRetentionHours
@@ -111,6 +116,7 @@
     LINKS,
     VIEWS_LAYOUTS,
     TRAFFIC_RETENTION_OPTIONS,
+    TRAFFIC_ANCHOR_OPTIONS,
     LANGUAGES,
     DEFAULT_CONFIG,
     sanitizeConfig

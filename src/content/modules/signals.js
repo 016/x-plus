@@ -106,7 +106,21 @@
       order: 33,
 
       render(ctx) {
-        const { article, meta, rec, author, slots, theme, isFocalDetail, focalMeta, config, dom, i18n } = ctx;
+        const {
+          article,
+          adapter,
+          frontendMode,
+          meta,
+          rec,
+          author,
+          slots,
+          theme,
+          isFocalDetail,
+          focalMeta,
+          config,
+          dom,
+          i18n
+        } = ctx;
         const sig = computeSignals(rec, author);
         const isLight = theme === 'light';
 
@@ -153,7 +167,11 @@
         let headerAnchor = null;
         let focalRow = null;
         if (isFocalDetail) {
-          const fm = focalMeta || (typeof dom.findFocalMetaRow === 'function' ? dom.findFocalMetaRow(article, meta, slots) : null);
+          const fm =
+            focalMeta ||
+            (adapter && typeof adapter.findFocalMetaRow === 'function'
+              ? adapter.findFocalMetaRow(article, meta, slots)
+              : (typeof dom.findFocalMetaRow === 'function' ? dom.findFocalMetaRow(article, meta, slots) : null));
           if (fm && fm.row) {
             focalRow = fm.row;
             if (focalRow.getAttribute('data-xplus-focal-row') !== '1') {
@@ -252,23 +270,52 @@
         }
 
         const qText = i18n.t('quoteSplitBadge', { count: dom.formatCount(rec.quotes) });
-        const inner = rtBtn.querySelector('div[dir]') || rtBtn;
+        const isNext = frontendMode === 'next';
+        const nativeCountEl =
+          isNext && adapter && typeof adapter.findNativeCountEl === 'function'
+            ? adapter.findNativeCountEl(rtBtn)
+            : null;
+        if (nativeCountEl && adapter && typeof adapter.ensureInlineCountContainer === 'function') {
+          adapter.ensureInlineCountContainer(nativeCountEl, rtBtn);
+        }
+        const inner = nativeCountEl || rtBtn.querySelector('div[dir]') || rtBtn;
+
         if (!qBadge) {
           qBadge = document.createElement('span');
           qBadge.setAttribute('data-xplus', 'quote-split');
           qBadge.style.fontFamily = FONT_STACK;
           qBadge.style.fontWeight = '400';
           qBadge.style.fontVariantNumeric = 'tabular-nums';
-          qBadge.style.position = 'relative';
           qBadge.style.opacity = '0.78';
           qBadge.style.whiteSpace = 'nowrap';
+          qBadge.style.padding = '0';
+          inner.appendChild(qBadge);
+        } else if (qBadge.parentElement !== inner) {
           inner.appendChild(qBadge);
         }
+
+        // Keep quote-split BEFORE delta-repost if both live inside the same count container
+        const deltaRepost = inner.querySelector('[data-xplus="delta-repost"]');
+        if (deltaRepost && deltaRepost.parentElement === inner && qBadge.nextElementSibling !== deltaRepost) {
+          deltaRepost.before(qBadge);
+        }
+
         qBadge.setAttribute('data-xplus-tid', meta.tweetId);
-        qBadge.style.fontSize = isFocalDetail ? '13px' : '12px';
-        qBadge.style.lineHeight = isFocalDetail ? '18px' : '16px';
-        qBadge.style.top = isFocalDetail ? '0px' : '1px';
-        qBadge.style.marginLeft = isFocalDetail ? '3px' : '0px';
+        if (isNext) {
+          qBadge.style.display = 'inline-block';
+          qBadge.style.position = 'static';
+          qBadge.style.top = '';
+          qBadge.style.fontSize = isFocalDetail ? '13px' : '12px';
+          qBadge.style.lineHeight = '1';
+          qBadge.style.marginLeft = '2px';
+        } else {
+          qBadge.style.display = '';
+          qBadge.style.position = 'relative';
+          qBadge.style.fontSize = isFocalDetail ? '13px' : '12px';
+          qBadge.style.lineHeight = isFocalDetail ? '18px' : '16px';
+          qBadge.style.top = isFocalDetail ? '0px' : '1px';
+          qBadge.style.marginLeft = isFocalDetail ? '3px' : '0px';
+        }
         if (qBadge.textContent !== qText) {
           qBadge.textContent = qText;
         }

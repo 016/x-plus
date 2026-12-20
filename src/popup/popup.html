@@ -13,7 +13,7 @@
       <div class="brand-text">
         <div class="title-row">
           <h1>XPlus</h1>
-          <span class="ver" id="version-badge">v0.5.1</span>
+          <span class="ver" id="version-badge">v0.6.0</span>
           <button id="header-update-pill" class="update-pill" type="button" hidden>
             <span class="update-pill-dot" aria-hidden="true"></span>
             <span data-i18n="updateBadgeNew">Update</span>
@@ -306,6 +306,19 @@
 
         <label class="row row-sub" data-dep="enableTrafficMonitor">
           <div class="row-copy">
+            <span class="row-title" data-i18n="trafficAnchorWindow">Comparison Window</span>
+            <span class="row-desc" data-i18n="trafficAnchorWindowDesc">Minimum lookback gap for +N growth badges</span>
+          </div>
+          <select class="select" data-k="trafficAnchorMinutes">
+            <option value="30" data-i18n="anchor30m">30 Minutes</option>
+            <option value="60" data-i18n="anchor60m">60 Minutes (Default)</option>
+            <option value="90" data-i18n="anchor90m">90 Minutes</option>
+            <option value="120" data-i18n="anchor120m">2 Hours</option>
+          </select>
+        </label>
+
+        <label class="row row-sub" data-dep="enableTrafficMonitor">
+          <div class="row-copy">
             <span class="row-title" data-i18n="trafficRetention">Retention Window</span>
           </div>
           <select class="select" data-k="trafficRetentionHours">
@@ -360,7 +373,7 @@
         <div class="version-grid">
           <div class="version-cell">
             <span class="version-label" data-i18n="verCurrentLabel">Installed</span>
-            <span class="version-num" id="ver-current">v0.5.1</span>
+            <span class="version-num" id="ver-current">v0.6.0</span>
           </div>
           <div class="version-cell">
             <span class="version-label" data-i18n="verLatestLabel">Latest</span>

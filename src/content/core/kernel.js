@@ -17,6 +17,13 @@
     const extractorMod = deps.extractor || ns.extractor;
     const snifferMod = deps.sniffer || ns.sniffer;
     const dom = deps.dom || ns.dom;
+    const adaptersMod =
+      deps.adapters ||
+      ns.adapters ||
+      (typeof module !== 'undefined' && module.exports ? require('./adapters.js') : null);
+    const adapters = adaptersMod && typeof adaptersMod.createDualAdapters === 'function'
+      ? adaptersMod.createDualAdapters(dom)
+      : null;
 
     const events = eventsMod.createEventBus();
     const logger = loggerMod
@@ -42,9 +49,14 @@
       : null;
     const extractor = extractorMod.createExtractor(store, events);
     const sniffer = snifferMod.createSniffer((payload, source) => {
-      const budget = source === 'redux' ? 120000 : source === 'fiber' ? 6000 : 150000;
-      const hits = extractor.ingestPayload(payload, { maxBudget: budget, source });
-      if (hits.tweets > 0 || hits.users > 0) {
+      let hits;
+      if (source === 'relay' && typeof extractor.ingestRelaySource === 'function') {
+        hits = extractor.ingestRelaySource(payload, { source });
+      } else {
+        const budget = source === 'redux' ? 120000 : source === 'fiber' ? 6000 : 150000;
+        hits = extractor.ingestPayload(payload, { maxBudget: budget, source });
+      }
+      if (hits && (hits.tweets > 0 || hits.users > 0)) {
         logger.debug('ingest', `${source} payload ingested`, hits);
         scheduleRender();
       }
@@ -59,9 +71,36 @@
     let started = false;
     let booted = false;
     let lastReduxScanAt = 0;
+    let lastRelayScanAt = 0;
+    let lastFrontendEngine = 'none';
     let lastHref = typeof window !== 'undefined' && window.location ? window.location.href : '';
     let routeTimers = [];
     let routeCleanup = null;
+
+    function scanLiveStores(opts = {}) {
+      if (typeof sniffer.scanReduxStore === 'function') {
+        sniffer.scanReduxStore(opts);
+      }
+      if (typeof sniffer.scanRelayStore === 'function') {
+        sniffer.scanRelayStore(opts);
+      }
+    }
+
+    function queryArticles() {
+      if (typeof document === 'undefined') {
+        return { items: [], classicCount: 0, nextCount: 0, engine: 'none' };
+      }
+      if (adapters) {
+        return adapters.queryAllArticles(document);
+      }
+      const list = Array.from(document.querySelectorAll('article[data-testid="tweet"]') || []);
+      return {
+        items: list.map((article) => ({ article, adapter: null })),
+        classicCount: list.length,
+        nextCount: 0,
+        engine: list.length > 0 ? 'classic' : 'none'
+      };
+    }
 
     function clearRouteTimers() {
       for (const id of routeTimers) clearTimeout(id);
@@ -83,17 +122,21 @@
       if (nextHref === lastHref) return;
       lastHref = nextHref;
       lastReduxScanAt = 0;
+      lastRelayScanAt = 0;
+      if (typeof sniffer.resetRouterCache === 'function') {
+        sniffer.resetRouterCache();
+      }
       logger.debug('route', 'SPA route changed', { path: window.location.pathname });
       clearRouteTimers();
-      sniffer.scanReduxStore({ force: true });
+      scanLiveStores({ force: true });
       scheduleRender();
       routeTimers.push(
         setTimeout(() => {
-          sniffer.scanReduxStore();
+          scanLiveStores({ force: true });
           scheduleRender();
         }, 150),
         setTimeout(() => {
-          sniffer.scanReduxStore();
+          scanLiveStores({ force: true });
           scheduleRender();
         }, 450)
       );
@@ -181,6 +224,7 @@
         order: typeof mod.order === 'number' ? mod.order : 100,
         supportsUnlinkedAds: Boolean(mod.supportsUnlinkedAds),
         render: mod.render,
+        renderGlobal: typeof mod.renderGlobal === 'function' ? mod.renderGlobal : null,
         cleanup: typeof mod.cleanup === 'function' ? mod.cleanup : null
       });
       if (booted) scheduleRender();
@@ -214,13 +258,18 @@
         el.style.display = '';
         el.removeAttribute('data-xplus-time-hidden');
       });
+      article.querySelectorAll('[data-xplus-time-font-zero="1"]').forEach((el) => {
+        el.style.fontSize = '';
+        el.removeAttribute('data-xplus-time-font-zero');
+      });
       article.querySelectorAll('[data-xplus-ad-hidden="1"]').forEach((el) => {
         el.style.display = '';
         el.removeAttribute('data-xplus-ad-hidden');
       });
       article.removeAttribute('data-xplus-ad-expanded');
       article.querySelectorAll('[data-xplus-grok-hidden="1"]').forEach((el) => {
-        el.style.display = '';
+        if (typeof el.style.removeProperty === 'function') el.style.removeProperty('display');
+        else el.style.display = '';
         el.removeAttribute('data-xplus-grok-hidden');
       });
       article.querySelectorAll('[data-xplus-bar-tuned="1"]').forEach((el) => {
@@ -228,9 +277,51 @@
         el.style.columnGap = '';
         el.removeAttribute('data-xplus-bar-tuned');
       });
+      article.querySelectorAll('[data-xplus-next-bar-tuned="1"]').forEach((el) => {
+        if (typeof el.style.removeProperty === 'function') {
+          el.style.removeProperty('display');
+          el.style.removeProperty('align-items');
+          el.style.removeProperty('justify-content');
+          el.style.removeProperty('column-gap');
+        } else {
+          el.style.display = '';
+          el.style.alignItems = '';
+          el.style.justifyContent = '';
+          el.style.columnGap = '';
+        }
+        el.removeAttribute('data-xplus-next-bar-tuned');
+      });
       article.querySelectorAll('[data-xplus-flex-tuned="1"]').forEach((el) => {
         el.style.flex = '';
         el.removeAttribute('data-xplus-flex-tuned');
+      });
+      article.querySelectorAll('[data-xplus-next-slot-tuned="1"]').forEach((el) => {
+        if (typeof el.style.removeProperty === 'function') {
+          el.style.removeProperty('flex');
+          el.style.removeProperty('width');
+          el.style.removeProperty('min-width');
+          el.style.removeProperty('padding-right');
+          el.style.removeProperty('display');
+          el.style.removeProperty('align-items');
+        } else {
+          el.style.flex = '';
+          el.style.width = '';
+          el.style.minWidth = '';
+          el.style.paddingRight = '';
+          el.style.display = '';
+          el.style.alignItems = '';
+        }
+        el.removeAttribute('data-xplus-next-slot-tuned');
+      });
+      article.querySelectorAll('[data-xplus-next-btn-tuned="1"]').forEach((el) => {
+        if (typeof el.style.removeProperty === 'function') {
+          el.style.removeProperty('padding-left');
+          el.style.removeProperty('padding-right');
+        } else {
+          el.style.paddingLeft = '';
+          el.style.paddingRight = '';
+        }
+        el.removeAttribute('data-xplus-next-btn-tuned');
       });
       article.querySelectorAll('[data-xplus-focal-row="1"]').forEach((el) => {
         el.style.flexWrap = '';
@@ -244,10 +335,38 @@
         el.style.flexWrap = '';
         el.removeAttribute('data-xplus-handle-row');
       });
+      article.querySelectorAll('[data-xplus-delta-row="1"]').forEach((el) => {
+        el.style.display = '';
+        el.style.alignItems = '';
+        el.removeAttribute('data-xplus-delta-row');
+      });
+      article.querySelectorAll('[data-xplus-count-flex="1"]').forEach((el) => {
+        el.style.display = '';
+        el.style.alignItems = '';
+        el.style.whiteSpace = '';
+        el.removeAttribute('data-xplus-count-flex');
+      });
+      article.querySelectorAll('[data-xplus-overflow-tuned="1"]').forEach((el) => {
+        if (typeof el.style.removeProperty === 'function') el.style.removeProperty('overflow');
+        else el.style.overflow = '';
+        el.removeAttribute('data-xplus-overflow-tuned');
+      });
       article
-        .querySelectorAll('[data-testid="bookmark"], [data-testid="removeBookmark"]')
+        .querySelectorAll('[data-testid="bookmark"], [data-testid="removeBookmark"], [data-xplus-bm-tuned="1"]')
         .forEach((btn) => {
+          if (typeof btn.style.removeProperty === 'function') {
+            btn.style.removeProperty('display');
+            btn.style.removeProperty('align-items');
+            btn.style.removeProperty('width');
+            btn.style.removeProperty('min-width');
+          } else {
+            btn.style.display = '';
+            btn.style.alignItems = '';
+            btn.style.width = '';
+            btn.style.minWidth = '';
+          }
           btn.style.marginRight = '';
+          btn.removeAttribute('data-xplus-bm-tuned');
         });
     }
 
@@ -264,15 +383,94 @@
       document.querySelectorAll('[data-xplus-article-tid]').forEach((el) => {
         el.removeAttribute('data-xplus-article-tid');
       });
+      document.querySelectorAll('[data-xplus-time-font-zero="1"]').forEach((el) => {
+        el.style.fontSize = '';
+        el.removeAttribute('data-xplus-time-font-zero');
+      });
       document.querySelectorAll('[data-xplus-focal-row="1"]').forEach((el) => {
         el.style.flexWrap = '';
         el.style.rowGap = '';
         el.removeAttribute('data-xplus-focal-row');
       });
+      document.querySelectorAll('[data-xplus-next-bar-tuned="1"]').forEach((el) => {
+        if (typeof el.style.removeProperty === 'function') {
+          el.style.removeProperty('display');
+          el.style.removeProperty('align-items');
+          el.style.removeProperty('justify-content');
+          el.style.removeProperty('column-gap');
+        } else {
+          el.style.display = '';
+          el.style.alignItems = '';
+          el.style.justifyContent = '';
+          el.style.columnGap = '';
+        }
+        el.removeAttribute('data-xplus-next-bar-tuned');
+      });
+      document.querySelectorAll('[data-xplus-next-slot-tuned="1"]').forEach((el) => {
+        if (typeof el.style.removeProperty === 'function') {
+          el.style.removeProperty('flex');
+          el.style.removeProperty('width');
+          el.style.removeProperty('min-width');
+          el.style.removeProperty('padding-right');
+          el.style.removeProperty('display');
+          el.style.removeProperty('align-items');
+        } else {
+          el.style.flex = '';
+          el.style.width = '';
+          el.style.minWidth = '';
+          el.style.paddingRight = '';
+          el.style.display = '';
+          el.style.alignItems = '';
+        }
+        el.removeAttribute('data-xplus-next-slot-tuned');
+      });
+      document.querySelectorAll('[data-xplus-next-btn-tuned="1"]').forEach((el) => {
+        if (typeof el.style.removeProperty === 'function') {
+          el.style.removeProperty('padding-left');
+          el.style.removeProperty('padding-right');
+        } else {
+          el.style.paddingLeft = '';
+          el.style.paddingRight = '';
+        }
+        el.removeAttribute('data-xplus-next-btn-tuned');
+      });
+      document.querySelectorAll('[data-xplus-delta-row="1"]').forEach((el) => {
+        el.style.display = '';
+        el.style.alignItems = '';
+        el.removeAttribute('data-xplus-delta-row');
+      });
+      document.querySelectorAll('[data-xplus-count-flex="1"]').forEach((el) => {
+        el.style.display = '';
+        el.style.alignItems = '';
+        el.style.whiteSpace = '';
+        el.removeAttribute('data-xplus-count-flex');
+      });
+      document.querySelectorAll('[data-xplus-overflow-tuned="1"]').forEach((el) => {
+        if (typeof el.style.removeProperty === 'function') el.style.removeProperty('overflow');
+        else el.style.overflow = '';
+        el.removeAttribute('data-xplus-overflow-tuned');
+      });
+      document.querySelectorAll('[data-xplus-grok-global-hidden="1"]').forEach((el) => {
+        if (typeof el.style.removeProperty === 'function') el.style.removeProperty('display');
+        else el.style.display = '';
+        el.removeAttribute('data-xplus-grok-global-hidden');
+      });
       document
-        .querySelectorAll('[data-testid="bookmark"], [data-testid="removeBookmark"]')
+        .querySelectorAll('[data-testid="bookmark"], [data-testid="removeBookmark"], [data-xplus-bm-tuned="1"]')
         .forEach((btn) => {
+          if (typeof btn.style.removeProperty === 'function') {
+            btn.style.removeProperty('display');
+            btn.style.removeProperty('align-items');
+            btn.style.removeProperty('width');
+            btn.style.removeProperty('min-width');
+          } else {
+            btn.style.display = '';
+            btn.style.alignItems = '';
+            btn.style.width = '';
+            btn.style.minWidth = '';
+          }
           btn.style.marginRight = '';
+          btn.removeAttribute('data-xplus-bm-tuned');
         });
     }
 
@@ -284,28 +482,50 @@
         return 0;
       }
 
-      const articles = document.querySelectorAll('article[data-testid="tweet"]');
-      if (!articles.length) return 0;
+      const orderedModules = getOrderedModules();
+      const globalCtx = { document, config, dom, adapters, i18n: translator };
+      for (const mod of orderedModules) {
+        if (!mod.renderGlobal) continue;
+        try {
+          mod.renderGlobal(globalCtx);
+        } catch (err) {
+          logger.error('module', `${mod.id} renderGlobal failed`, err && err.message ? err.message : String(err));
+        }
+      }
+
+      const scan = queryArticles();
+      if (scan.engine !== 'none' && scan.engine !== lastFrontendEngine) {
+        if (lastFrontendEngine !== 'none' && typeof sniffer.resetRouterCache === 'function') {
+          sniffer.resetRouterCache();
+        }
+        lastFrontendEngine = scan.engine;
+      }
+      if (!scan.items.length) return 0;
 
       const theme = dom.detectTheme();
-      const orderedModules = getOrderedModules();
       let processedCount = 0;
 
-      for (const article of articles) {
-        const meta = dom.getTweetMeta(article);
+      for (const { article, adapter } of scan.items) {
+        const frontendMode = adapter ? adapter.mode : 'classic';
+        const meta = adapter ? adapter.getTweetMeta(article) : dom.getTweetMeta(article);
         const prevArticleTid = article.getAttribute('data-xplus-article-tid');
-        const nextArticleTid = meta ? meta.tweetId : '__ad__';
+        const nextArticleTid = `${frontendMode}:${meta ? meta.tweetId : '__ad__'}`;
         if (prevArticleTid && prevArticleTid !== nextArticleTid) {
           resetArticleInjections(article);
         }
         article.setAttribute('data-xplus-article-tid', nextArticleTid);
 
         if (!meta) {
-          if (dom.isAdArticle(article)) {
-            const adSlots = dom.findActionSlots(article);
-            const adBaseColor = adSlots ? dom.getMutedColor(adSlots.replyBtn) : 'rgb(113, 118, 123)';
+          const isUnlinkedAd = adapter ? adapter.isAdArticle(article) : dom.isAdArticle(article);
+          if (isUnlinkedAd) {
+            const adSlots = adapter ? adapter.findActionSlots(article) : dom.findActionSlots(article);
+            const adBaseColor = adSlots
+              ? (adapter ? adapter.getMutedColor(adSlots.replyBtn) : dom.getMutedColor(adSlots.replyBtn))
+              : 'rgb(113, 118, 123)';
             const adCtx = {
               article,
+              adapter,
+              frontendMode,
               meta: null,
               rec: null,
               author: undefined,
@@ -334,40 +554,61 @@
 
         let rec = store.tweets.get(meta.tweetId);
         let author = store.getAuthorForTweet(rec, meta.handle);
-        const needsReduxBackfill =
+        const needsStoreBackfill =
           !rec ||
           rec.views === undefined ||
           rec.bookmarks === undefined ||
           !author ||
           author.followers === undefined;
 
-        if (needsReduxBackfill) {
+        if (needsStoreBackfill) {
           const now = Date.now();
-          if (now - lastReduxScanAt > 3000) {
-            lastReduxScanAt = now;
-            sniffer.scanReduxStore();
-            rec = store.tweets.get(meta.tweetId);
-            author = store.getAuthorForTweet(rec, meta.handle);
+          if (frontendMode === 'next') {
+            const hooked = typeof sniffer.isRelayHooked === 'function' && sniffer.isRelayHooked();
+            if ((!hooked || now - lastRelayScanAt > 3000) && typeof sniffer.scanRelayStore === 'function') {
+              lastRelayScanAt = now;
+              sniffer.scanRelayStore({ force: true, anchorEl: article });
+              rec = store.tweets.get(meta.tweetId);
+              author = store.getAuthorForTweet(rec, meta.handle);
+            }
+          } else {
+            if (now - lastReduxScanAt > 3000) {
+              lastReduxScanAt = now;
+              sniffer.scanReduxStore();
+              rec = store.tweets.get(meta.tweetId);
+              author = store.getAuthorForTweet(rec, meta.handle);
+            }
+            if (!rec || rec.views === undefined || rec.bookmarks === undefined || !author || author.followers === undefined) {
+              sniffer.scanArticleFiber(article);
+              rec = store.tweets.get(meta.tweetId);
+              author = store.getAuthorForTweet(rec, meta.handle);
+            }
           }
         }
-        if (!rec || rec.views === undefined || rec.bookmarks === undefined || !author || author.followers === undefined) {
-          sniffer.scanArticleFiber(article);
-          rec = store.tweets.get(meta.tweetId);
-          author = store.getAuthorForTweet(rec, meta.handle);
-        }
 
-        const slots = dom.findActionSlots(article);
+        const slots = adapter ? adapter.findActionSlots(article) : dom.findActionSlots(article);
         if (!slots) continue;
 
-        const baseColor = dom.getMutedColor(slots.replyBtn);
-        const isFocalDetail = dom.isFocalDetailTweet(article, meta, slots);
-        const focalMeta = isFocalDetail && typeof dom.findFocalMetaRow === 'function'
-          ? dom.findFocalMetaRow(article, meta, slots)
+        const baseColor = adapter
+          ? adapter.getMutedColor(slots.replyBtn)
+          : dom.getMutedColor(slots.replyBtn);
+        const isFocalDetail = adapter
+          ? adapter.isFocalDetailTweet(article, meta, slots)
+          : dom.isFocalDetailTweet(article, meta, slots);
+        const focalMeta = isFocalDetail
+          ? (adapter
+              ? adapter.findFocalMetaRow(article, meta, slots)
+              : (typeof dom.findFocalMetaRow === 'function' ? dom.findFocalMetaRow(article, meta, slots) : null))
           : null;
-        const isAd = Boolean((rec && rec.isPromoted) || dom.isAdArticle(article));
+        const isAd = Boolean(
+          (rec && rec.isPromoted) ||
+          (adapter ? adapter.isAdArticle(article) : dom.isAdArticle(article))
+        );
 
         const ctx = {
           article,
+          adapter,
+          frontendMode,
           meta,
           rec,
           author,
@@ -410,15 +651,17 @@
 
     function getStatus() {
       const stats = store.getStats();
-      const visibleTweets = typeof document !== 'undefined'
-        ? document.querySelectorAll('article[data-testid="tweet"]').length
-        : 0;
+      const scan = queryArticles();
       return {
         version: constants.VERSION,
         enabled: config.enabled,
         tweetCount: stats.tweetCount,
         userCount: stats.userCount,
-        visibleTweets,
+        visibleTweets: scan.items.length,
+        frontendEngine: scan.engine,
+        classicTweets: scan.classicCount,
+        nextTweets: scan.nextCount,
+        relayHooked: typeof sniffer.isRelayHooked === 'function' ? sniffer.isRelayHooked() : false,
         modules: Array.from(modules.keys())
       };
     }
@@ -439,7 +682,7 @@
           if (msg.type === 'get-stats') {
             data = getStatus();
           } else if (msg.type === 'refresh') {
-            sniffer.scanReduxStore({ force: true });
+            scanLiveStores({ force: true });
             clearAllInjected();
             renderTimeline();
             data = getStatus();
@@ -487,16 +730,17 @@
     function collectVisibleRows(maxRows = 25) {
       if (typeof document === 'undefined') return [];
       const rows = [];
-      const articles = document.querySelectorAll('article[data-testid="tweet"]');
-      for (const article of articles) {
+      const scan = queryArticles();
+      for (const { article, adapter } of scan.items) {
         if (rows.length >= maxRows) break;
-        const meta = dom.getTweetMeta(article);
+        const meta = adapter ? adapter.getTweetMeta(article) : dom.getTweetMeta(article);
         if (!meta) continue;
         const t = store.tweets.peek(meta.tweetId) || {};
         const u = store.getAuthorForTweet(t, meta.handle) || {};
         const { rate } = dom.calculateEngagement(t);
         rows.push({
           tweetId: meta.tweetId,
+          engine: adapter ? adapter.mode : 'classic',
           author: `@${meta.handle}`,
           followers: u.followers,
           views: t.views,
@@ -578,6 +822,7 @@
         '',
         `- **Time**: ${new Date().toISOString()}`,
         `- **Page**: \`${urlPath}\` (Theme: \`${theme}\`)`,
+        `- **Engine**: \`${status.frontendEngine}\` (classic=\`${status.classicTweets}\`, x-web=\`${status.nextTweets}\`, relayHooked=\`${status.relayHooked}\`)`,
         `- **Status**: enabled=\`${status.enabled}\` · cached=\`${status.tweetCount} tweets / ${status.userCount} users\` · visible=\`${status.visibleTweets}\``,
         `- **Modules**: ${status.modules.map((m) => `\`${m}\``).join(', ') || '-'}`,
         `- **Config**: \`${JSON.stringify(config)}\``,
@@ -845,7 +1090,7 @@
       const mountObserver = () => {
         syncConfigFromDOM();
         installRouteWatcher();
-        sniffer.scanReduxStore({ force: true });
+        scanLiveStores({ force: true });
         const rendered = renderTimeline();
         logger.info('kernel', 'Booted observer', { modules: Array.from(modules.keys()), rendered });
         if (trafficDB) {
@@ -914,9 +1159,9 @@
           if (!trafficDB) return null;
           let targetTweet = tweetId ? store.tweets.peek(tweetId) : null;
           if (!targetTweet && typeof document !== 'undefined') {
-            const articles = document.querySelectorAll('article[data-testid="tweet"]');
-            for (const art of articles) {
-              const m = dom.getTweetMeta(art);
+            const scan = queryArticles();
+            for (const { article: art, adapter } of scan.items) {
+              const m = adapter ? adapter.getTweetMeta(art) : dom.getTweetMeta(art);
               if (m && store.tweets.peek(m.tweetId)) {
                 targetTweet = store.tweets.peek(m.tweetId);
                 break;
@@ -945,7 +1190,7 @@
         disableConsole: () => logger.setVerbose(false)
       },
       refresh: () => {
-        sniffer.scanReduxStore({ force: true });
+        scanLiveStores({ force: true });
         clearAllInjected();
         return renderTimeline();
       },
@@ -972,7 +1217,7 @@
 
   // Create singleton kernel immediately in browser MAIN world so sniffer hooks at document_start
   if (typeof window !== 'undefined' && !window.XPlus) {
-    const required = ['constants', 'i18n', 'events', 'logger', 'store', 'trafficDB', 'extractor', 'sniffer', 'dom'];
+    const required = ['constants', 'i18n', 'events', 'logger', 'store', 'trafficDB', 'extractor', 'sniffer', 'dom', 'adapters'];
     const missing = required.filter((k) => !root.__XPlusNS[k]);
     if (missing.length === 0) {
       const kernel = createKernel(root.__XPlusNS);

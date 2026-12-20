@@ -225,31 +225,63 @@
     };
   }
 
+  function parseRgbColor(bg) {
+    if (!bg || typeof bg !== 'string') return null;
+    const m = bg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)/i);
+    if (!m) return null;
+    const alpha = m[4] !== undefined ? Number(m[4]) : 1;
+    if (Number.isFinite(alpha) && alpha === 0) return null;
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  }
+
   function detectTheme() {
-    if (typeof window === 'undefined' || !document.body) return 'lights-out';
-    const bg = window.getComputedStyle(document.body).backgroundColor;
-    if (bg === 'rgb(255, 255, 255)') return 'light';
-    if (bg === 'rgb(21, 32, 43)') return 'dim';
+    if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+      return 'lights-out';
+    }
+    const candidates = [
+      typeof document !== 'undefined' ? document.body : null,
+      typeof document !== 'undefined' ? document.documentElement : null
+    ];
+    for (const el of candidates) {
+      if (!el) continue;
+      const bg = window.getComputedStyle(el).backgroundColor;
+      if (bg === 'rgb(255, 255, 255)') return 'light';
+      if (bg === 'rgb(21, 32, 43)') return 'dim';
+      const rgb = parseRgbColor(bg);
+      if (!rgb) continue;
+      const [r, g, b] = rgb;
+      if (r > 200 && g > 200 && b > 200) return 'light';
+      if (b > r + 8 && r >= 15 && r <= 45 && g >= 20 && g <= 55) return 'dim';
+      return 'lights-out';
+    }
     return 'lights-out';
   }
 
   /**
-   * Sample X's native muted action-bar gray from reply button inner nodes
+   * Sample X's native muted action-bar gray from reply button inner nodes or button itself
    * (avoiding inherited bright white or active like pink).
    * @param {Element} replyBtn
    */
   function getMutedColor(replyBtn) {
-    if (typeof window !== 'undefined' && replyBtn) {
-      const probe = replyBtn.querySelector('[dir]') || replyBtn.querySelector('svg');
-      const color = probe ? window.getComputedStyle(probe).color : '';
-      if (
-        color &&
-        color !== 'rgb(231, 233, 234)' &&
-        color !== 'rgb(255, 255, 255)' &&
-        color !== 'rgb(15, 20, 25)' &&
-        color !== 'rgb(249, 24, 128)'
-      ) {
-        return color;
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && replyBtn) {
+      const probes = [
+        typeof replyBtn.querySelector === 'function' ? replyBtn.querySelector('[dir]') : null,
+        typeof replyBtn.querySelector === 'function' ? replyBtn.querySelector('svg') : null,
+        replyBtn
+      ];
+      for (const probe of probes) {
+        if (!probe) continue;
+        const color = window.getComputedStyle(probe).color;
+        if (
+          color &&
+          color !== 'rgb(231, 233, 234)' &&
+          color !== 'rgb(255, 255, 255)' &&
+          color !== 'rgb(15, 20, 25)' &&
+          color !== 'rgb(0, 0, 0)' &&
+          color !== 'rgb(249, 24, 128)'
+        ) {
+          return color;
+        }
       }
     }
     const theme = detectTheme();

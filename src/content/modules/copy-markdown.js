@@ -149,7 +149,11 @@
     return false;
   }
 
-  function findMountTarget(slots, isFocalDetail) {
+  function findMountTarget(slots, isFocalDetail, frontendMode) {
+    // Next-Web (x-web): append tools cleanly into the right compact group (div.flex.shrink-0.items-center)
+    if (frontendMode === 'next' && slots.rightGroup) {
+      return { mode: 'append', el: slots.rightGroup };
+    }
     // On focal detail pages, Bookmark and Share sit in separate top-level action slots;
     // appending to slots.bar places XPlus tools neatly after Share at the far right.
     if (isFocalDetail && slots.bar) {
@@ -178,7 +182,8 @@
       order: 35,
 
       render(ctx) {
-        const { article, meta, slots, baseColor, isFocalDetail, config, store, dom, i18n } = ctx;
+        const { article, frontendMode, meta, slots, baseColor, isFocalDetail, config, store, dom, i18n } = ctx;
+        const isNext = frontendMode === 'next';
         let btn = article.querySelector('[data-xplus="copy-md"]');
 
         if (!config.showCopyMarkdown) {
@@ -186,10 +191,10 @@
           return;
         }
 
-        const target = findMountTarget(slots, isFocalDetail);
+        const target = findMountTarget(slots, isFocalDetail, frontendMode);
         if (!target) return;
 
-        const iconSize = isFocalDetail ? '22.5px' : '18.75px';
+        const iconSize = isFocalDetail ? (isNext ? '20px' : '22.5px') : '18.75px';
 
         if (!btn) {
           btn = document.createElement('button');
@@ -305,6 +310,21 @@
 
         // Keep live metadata fresh across virtual-scroll DOM recycling
         btn.setAttribute('data-xplus-tid', meta.tweetId);
+        const targetCls = isNext
+          ? 'group x-engagement-button transition-colors hover:text-brand text-secondary'
+          : '';
+        if (btn.className !== targetCls) {
+          btn.className = targetCls;
+        }
+        if (isNext) {
+          btn.style.padding = '0 5px';
+          btn.style.marginLeft = '0px';
+          btn.style.minWidth = 'auto';
+        } else {
+          btn.style.padding = '0';
+          btn.style.marginLeft = isFocalDetail ? '6px' : '8px';
+          btn.style.minWidth = '';
+        }
         btn.__xplusBaseColor = baseColor;
         btn.__xplusLive = {
           meta,

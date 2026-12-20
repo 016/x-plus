@@ -418,7 +418,7 @@
       const value =
         el.type === 'checkbox'
           ? el.checked
-          : (key === 'trafficRetentionHours' ? Number(el.value) : el.value);
+          : (key === 'trafficRetentionHours' || key === 'trafficAnchorMinutes' ? Number(el.value) : el.value);
       persistConfig({ ...config, [key]: value });
     });
   });

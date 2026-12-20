@@ -20,13 +20,19 @@ ISOLATED World: src/content/bridge.js
   │
   ▼
 MAIN World: src/content/core/* + src/content/modules/*
-  ├─ sniffer.js   : Passive XHR / fetch hook at document_start + Redux/Fiber fallbacks
-  ├─ extractor.js : Normalizes GraphQL & Redux/Fiber payloads into Tweet + User records
+  ├─ sniffer.js   : Passive XHR / fetch hook (x.com + api.x.com) + Redux live subscription + Relay store.notify hook
+  ├─ extractor.js : Dual-schema normalizer (Classic GraphQL/Redux + Next x-web Relay __ref/__refs & api.x.com JSON)
   ├─ store.js     : Bounded LRU Maps (3000 tweets, 1500 users) to prevent memory leaks
   ├─ events.js    : Error-isolated pub/sub bus ('tweet:ingested', 'user:ingested', 'config:changed', 'render:after')
-  ├─ dom.js       : Embedded-card isolation, LCA action-bar locator, 3-theme color sampler, Trusted-Types-safe helpers
-  └─ kernel.js    : Module registry, RAF-throttled MutationObserver scheduler, window.XPlus API
+  ├─ dom.js       : Shared utilities, embedded-card isolation, 3-theme color sampler, Trusted-Types-safe SVG helpers
+  ├─ adapters.js  : Per-card Dual Frontend Adapter (ClassicAdapter for RNW + NextXDSAdapter for x-web Tailwind XDS)
+  └─ kernel.js    : Module registry, dynamic dual-engine renderer, SPA route watcher, window.XPlus diagnostic API
 ```
+
+### Dual-Frontend Adaptive Architecture (v0.6.0+)
+X rolls out its next-generation `x-web` frontend (React + Relay + Tailwind XDS) route-by-route, so a single browser session can simultaneously host Classic RNW (`/home`) and Next-Web (`/<handle>`, `/<handle>/status/:id`). XPlus solves this with two decoupled layers:
+1. **Dual Data Ingestion**: `sniffer.js` intercepts both `x.com/i/api/` and `api.x.com/graphql/`, subscribes to Classic Redux, and discovers `x-web`'s Relay Environment via a bounded React Fiber walk to hook `relayStore.notify` (150ms throttle) for instant SSR & infinite-scroll sync. `extractor.js` unpacks Relay `__ref`/`__refs` pointers in O(N) (`ingestRelaySource`) while also supporting raw `api.x.com` JSON in `ingestPayload`.
+2. **Per-Card Dual Adapters (`adapters.js`)**: On every render pass, `queryAllArticles()` dispatches each card individually to `ClassicAdapter` (`article[data-testid="tweet"]`) or `NextXDSAdapter` (non-nested `article` with `.x-engagement-button` or promoted Ad marker), enabling zero-refresh SPA hot switching across mixed frontends.
 
 ### Why Zero `innerHTML`?
 All injected DOM elements and SVGs are constructed strictly via `document.createElement`, `document.createElementNS`, and `textContent`, ensuring full immunity to XSS and Trusted Types enforcement.

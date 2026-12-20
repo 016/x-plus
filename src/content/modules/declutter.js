@@ -99,11 +99,64 @@
     });
   }
 
+  function hideDisplayImportant(el) {
+    if (!el || !el.style) return;
+    if (typeof el.style.setProperty === 'function') {
+      el.style.setProperty('display', 'none', 'important');
+    } else {
+      el.style.display = 'none';
+    }
+  }
+
+  function restoreDisplayStyle(el) {
+    if (!el || !el.style) return;
+    if (typeof el.style.removeProperty === 'function') {
+      el.style.removeProperty('display');
+    } else {
+      el.style.display = '';
+    }
+  }
+
   function restoreHiddenGrok(article) {
     article.querySelectorAll('[data-xplus-grok-hidden="1"]').forEach((el) => {
-      el.style.display = '';
+      restoreDisplayStyle(el);
       el.removeAttribute('data-xplus-grok-hidden');
     });
+  }
+
+  function restoreGlobalGrok(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return;
+    doc.querySelectorAll('[data-xplus-grok-global-hidden="1"]').forEach((el) => {
+      restoreDisplayStyle(el);
+      el.removeAttribute('data-xplus-grok-global-hidden');
+    });
+  }
+
+  function resolveGlobalGrokTargets(doc) {
+    const nsAdapters = root.__XPlusNS && root.__XPlusNS.adapters;
+    if (nsAdapters && typeof nsAdapters.findGlobalGrokTargets === 'function') {
+      return nsAdapters.findGlobalGrokTargets(doc);
+    }
+    if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+    return Array.from(doc.querySelectorAll('a[href="/i/grok"], button[aria-label*="grok" i], a[aria-label*="grok" i]')).filter(
+      (el) => !(typeof el.closest === 'function' && el.closest('article'))
+    );
+  }
+
+  function syncGlobalGrok(doc, hide) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return;
+    if (!hide) {
+      restoreGlobalGrok(doc);
+      return;
+    }
+    const targets = resolveGlobalGrokTargets(doc);
+    for (const el of targets) {
+      if (!el) continue;
+      if (el.getAttribute('data-xplus-grok-global-hidden') !== '1') {
+        el.setAttribute('data-xplus-grok-global-hidden', '1');
+      }
+      hideDisplayImportant(el);
+    }
   }
 
   function createDeclutterModule() {
@@ -113,7 +166,7 @@
       supportsUnlinkedAds: true,
 
       render(ctx) {
-        const { article, slots, isAd, baseColor, theme, config, dom, i18n } = ctx;
+        const { article, adapter, slots, isAd, baseColor, theme, config, dom, i18n } = ctx;
 
         // 1. Soft-collapse Promoted Ad cards (preserves virtual-scroll stability + click to expand)
         const shouldCollapseAd =
@@ -192,11 +245,16 @@
 
         // 2. Hide Grok buttons inside tweet action bar and focal tweet header
         if (config.hideGrokButton) {
-          const grokEls = findGrokTargets(article, slots, dom);
+          const grokEls =
+            adapter && typeof adapter.findGrokTargets === 'function'
+              ? adapter.findGrokTargets(article, slots)
+              : findGrokTargets(article, slots, dom);
           for (const grokEl of grokEls) {
-            if (grokEl && grokEl.getAttribute('data-xplus-grok-hidden') !== '1') {
-              grokEl.setAttribute('data-xplus-grok-hidden', '1');
-              grokEl.style.display = 'none';
+            if (grokEl) {
+              if (grokEl.getAttribute('data-xplus-grok-hidden') !== '1') {
+                grokEl.setAttribute('data-xplus-grok-hidden', '1');
+              }
+              hideDisplayImportant(grokEl);
             }
           }
         } else {
@@ -204,20 +262,28 @@
         }
       },
 
-      cleanup(root) {
-        if (!root || typeof root.querySelectorAll !== 'function') return;
-        root.querySelectorAll('[data-xplus="ad-placeholder"]').forEach((el) => el.remove());
-        root.querySelectorAll('[data-xplus-ad-hidden="1"]').forEach((el) => {
+      renderGlobal(globalCtx) {
+        const doc = (globalCtx && globalCtx.document) || (typeof document !== 'undefined' ? document : null);
+        const cfg = globalCtx && globalCtx.config;
+        if (!doc || !cfg) return;
+        syncGlobalGrok(doc, Boolean(cfg.enabled && cfg.hideGrokButton));
+      },
+
+      cleanup(rootEl) {
+        if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return;
+        rootEl.querySelectorAll('[data-xplus="ad-placeholder"]').forEach((el) => el.remove());
+        rootEl.querySelectorAll('[data-xplus-ad-hidden="1"]').forEach((el) => {
           el.style.display = '';
           el.removeAttribute('data-xplus-ad-hidden');
         });
-        root.querySelectorAll('[data-xplus-ad-expanded="1"]').forEach((el) => {
+        rootEl.querySelectorAll('[data-xplus-ad-expanded="1"]').forEach((el) => {
           el.removeAttribute('data-xplus-ad-expanded');
         });
-        root.querySelectorAll('[data-xplus-grok-hidden="1"]').forEach((el) => {
-          el.style.display = '';
+        rootEl.querySelectorAll('[data-xplus-grok-hidden="1"]').forEach((el) => {
+          restoreDisplayStyle(el);
           el.removeAttribute('data-xplus-grok-hidden');
         });
+        restoreGlobalGrok(rootEl);
       }
     };
   }
@@ -225,7 +291,8 @@
   const exported = Object.freeze({
     createDeclutterModule,
     findGrokTarget,
-    findGrokTargets
+    findGrokTargets,
+    syncGlobalGrok
   });
 
   const root = typeof globalThis !== 'undefined' ? globalThis : window;

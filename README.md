@@ -8,7 +8,7 @@
     <strong>你的 X 全能增强助手</strong> —— 一个插件搞定<strong>隐藏数据显影</strong>、<strong>拓展数据洞察</strong>、存素材与去广告，装这一个就够了。
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-v0.5.1-FF7A00?style=flat-square" alt="Version v0.5.1" />
+    <img src="https://img.shields.io/badge/version-v0.6.0-FF7A00?style=flat-square" alt="Version v0.6.0" />
     <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-1D9BF0?style=flat-square" alt="Manifest V3" />
     <img src="https://img.shields.io/badge/permissions-storage%20only-00BA7C?style=flat-square" alt="Storage Permission Only" />
     <img src="https://img.shields.io/badge/build-zero%20deps-2F3336?style=flat-square" alt="Zero Build" />
@@ -68,14 +68,14 @@
 
 Tired of juggling 4–5 extensions just to see views, download videos, copy long posts, and hide ads? **XPlus** replaces them all in one tiny, open-source toolkit — surfacing the **hidden data** X already sends to your browser (views, bookmarks, author followers, full text, lossless media) and computing **extended insights** (ER%, high-save ratios, breakout multipliers, and local growth curves) right where you read:
 
-- **Zero Extra X API Calls** — Never calls X endpoints, never reads cookies or CSRF tokens, and never polls in the background. Everything is passively extracted from X's own GraphQL responses and in-memory React/Redux state.
+- **Zero Extra X API Calls** — Never calls X endpoints, never reads cookies or CSRF tokens, and never polls in the background. Everything is passively extracted from X's own GraphQL responses (`x.com` & `api.x.com`) and in-memory React/Redux/Relay state.
 - **Minimal Permissions & 100% Auditable** — Requests only `storage` in `manifest.json` (no `host_permissions`, no `tabs`, no `cookies`), written in clean, zero-dependency, zero-build JavaScript with zero `.innerHTML`.
-- **Native Look Across Timelines & Detail Pages** — Adapts seamlessly to Lights Out, Dim, and Light themes across both timelines and `/status/:id` focal detail pages, with instant English / Chinese switching.
+- **Dual-Frontend Native Experience (Classic RNW + Next `x-web`)** — Dynamically adapts per card across both Classic timelines and X's new Tailwind XDS / Relay frontend (profiles, detail pages, replies) with seamless SPA hot-switching, 3-theme adaptation, and EN / 中 switching.
 - **Modular Micro-Kernel Foundation** — Cleanly separates entity store (`tweets` + `users`), event bus, DOM anchor resolver, and pluggable modules (`window.XPlus.registerModule`).
 
 ---
 
-## What's Included (v0.5.1)
+## What's Included (v0.6.0)
 
 Features are organized 1-to-1 with the **4-Tab Workbench Popup**:
 
@@ -177,7 +177,7 @@ Run the zero-dependency unit test suite (Node.js 18+) and build a clean store ar
 
 ```bash
 node --test tests/*.test.mjs
-./scripts/pack.sh   # -> dist/x-plus-v0.5.1.zip
+./scripts/pack.sh   # -> dist/x-plus-v0.6.0.zip
 ```
 
 ---

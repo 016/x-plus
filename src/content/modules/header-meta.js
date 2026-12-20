@@ -35,6 +35,10 @@
       timeEl.removeAttribute('data-xplus-time-hidden');
     }
     if (timeLink) {
+      if (timeLink.getAttribute('data-xplus-time-font-zero') === '1') {
+        timeLink.style.fontSize = '';
+        timeLink.removeAttribute('data-xplus-time-font-zero');
+      }
       const exactSpan = timeLink.querySelector('[data-xplus="exact-time"]');
       if (exactSpan) exactSpan.remove();
     }
@@ -62,7 +66,7 @@
       order: 30,
 
       render(ctx) {
-        const { article, meta, rec, baseColor, isFocalDetail, focalMeta, config, dom, i18n } = ctx;
+        const { article, adapter, meta, rec, slots, baseColor, isFocalDetail, focalMeta, config, dom, i18n } = ctx;
         const existingMeta = article.querySelector('[data-xplus="header-meta"]');
 
         if (!meta.timeLink) {
@@ -73,7 +77,8 @@
         const typo = getHeaderTypography(meta.timeLink);
         const items = [];
 
-        // Exact timestamp: either replace native relative <time> cleanly in-place, or append beside it
+        // Exact timestamp: either replace native relative time cleanly in-place (React-safe for both
+        // Classic <time> / Next child <span> and Next bare text node), or append beside it.
         const tsMs =
           (rec && typeof rec.createdAtMs === 'number' ? rec.createdAtMs : NaN) ||
           (meta.timeEl && typeof meta.timeEl.getAttribute === 'function'
@@ -81,12 +86,24 @@
             : NaN);
         const formattedTime = config.showExactTime ? formatExactTimestamp(tsMs) : null;
 
-        if (formattedTime && config.replaceRelativeTime && meta.timeEl) {
-          if (meta.timeEl.getAttribute('data-xplus-time-hidden') !== '1') {
-            meta.timeEl.style.display = 'none';
-            meta.timeEl.setAttribute('data-xplus-time-hidden', '1');
-          }
+        if (formattedTime && config.replaceRelativeTime) {
           let exactSpan = meta.timeLink.querySelector('[data-xplus="exact-time"]');
+          if (meta.timeEl) {
+            if (meta.timeLink.getAttribute('data-xplus-time-font-zero') === '1') {
+              meta.timeLink.style.fontSize = '';
+              meta.timeLink.removeAttribute('data-xplus-time-font-zero');
+            }
+            if (meta.timeEl.getAttribute('data-xplus-time-hidden') !== '1') {
+              meta.timeEl.style.display = 'none';
+              meta.timeEl.setAttribute('data-xplus-time-hidden', '1');
+            }
+          } else {
+            // Bare text node inside Next-Web <a>: collapse parent font-size to 0 without touching React's text node
+            if (meta.timeLink.getAttribute('data-xplus-time-font-zero') !== '1') {
+              meta.timeLink.style.fontSize = '0';
+              meta.timeLink.setAttribute('data-xplus-time-font-zero', '1');
+            }
+          }
           if (!exactSpan) {
             exactSpan = document.createElement('span');
             exactSpan.setAttribute('data-xplus', 'exact-time');
@@ -98,7 +115,11 @@
             exactSpan.style.position = 'relative';
             exactSpan.style.fontVariantNumeric = 'tabular-nums';
             exactSpan.style.whiteSpace = 'nowrap';
-            meta.timeEl.after(exactSpan);
+            if (meta.timeEl) {
+              meta.timeEl.after(exactSpan);
+            } else {
+              meta.timeLink.appendChild(exactSpan);
+            }
           }
           exactSpan.setAttribute('data-xplus-tid', meta.tweetId);
           exactSpan.style.fontSize = isFocalDetail ? '14px' : '12.5px';
@@ -157,7 +178,10 @@
         }
 
         const fm = isFocalDetail
-          ? (focalMeta || (typeof dom.findFocalMetaRow === 'function' ? dom.findFocalMetaRow(article, meta) : null))
+          ? (focalMeta ||
+            (adapter && typeof adapter.findFocalMetaRow === 'function'
+              ? adapter.findFocalMetaRow(article, meta, slots)
+              : (typeof dom.findFocalMetaRow === 'function' ? dom.findFocalMetaRow(article, meta, slots) : null)))
           : null;
         const mountAtFocalRowEnd = Boolean(isFocalDetail && fm && fm.row);
 
@@ -225,6 +249,10 @@
         root.querySelectorAll('[data-xplus-time-hidden="1"]').forEach((el) => {
           el.style.display = '';
           el.removeAttribute('data-xplus-time-hidden');
+        });
+        root.querySelectorAll('[data-xplus-time-font-zero="1"]').forEach((el) => {
+          el.style.fontSize = '';
+          el.removeAttribute('data-xplus-time-font-zero');
         });
       }
     };

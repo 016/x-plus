@@ -9,6 +9,7 @@
   const RPC_MAGIC = 'xplus-rpc-v1';
   const VIEWS_LAYOUTS = ['equal', 'left', 'right'];
   const TRAFFIC_RETENTION_OPTIONS = [24, 48, 72, 168, 336, 672];
+  const TRAFFIC_ANCHOR_OPTIONS = [30, 60, 90, 120];
   const LANGUAGES = ['auto', 'en', 'zh'];
 
   const DEFAULT_CONFIG = {
@@ -31,6 +32,7 @@
     collapseAds: false,
     hideGrokButton: false,
     enableTrafficMonitor: true,
+    trafficAnchorMinutes: 60,
     trafficRetentionHours: 48
   };
 
@@ -78,6 +80,9 @@
       enableTrafficMonitor: typeof src.enableTrafficMonitor === 'boolean'
         ? src.enableTrafficMonitor
         : DEFAULT_CONFIG.enableTrafficMonitor,
+      trafficAnchorMinutes: TRAFFIC_ANCHOR_OPTIONS.includes(Number(src.trafficAnchorMinutes))
+        ? Number(src.trafficAnchorMinutes)
+        : DEFAULT_CONFIG.trafficAnchorMinutes,
       trafficRetentionHours: TRAFFIC_RETENTION_OPTIONS.includes(Number(src.trafficRetentionHours))
         ? Number(src.trafficRetentionHours)
         : DEFAULT_CONFIG.trafficRetentionHours

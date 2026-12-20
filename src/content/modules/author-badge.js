@@ -123,7 +123,20 @@
       order: 32,
 
       render(ctx) {
-        const { article, meta, author, slots, baseColor, theme, isFocalDetail, config, dom, i18n } = ctx;
+        const {
+          article,
+          adapter,
+          frontendMode,
+          meta,
+          author,
+          slots,
+          baseColor,
+          theme,
+          isFocalDetail,
+          config,
+          dom,
+          i18n
+        } = ctx;
         const existing = article.querySelector('[data-xplus="author-badge"]');
 
         if (!config.showAuthorBadge || !author) {
@@ -137,7 +150,10 @@
           return;
         }
 
-        const anchor = findHandleSlotAnchor(article, meta, slots);
+        const anchor =
+          adapter && typeof adapter.findHandleSlotAnchor === 'function'
+            ? adapter.findHandleSlotAnchor(article, meta, slots)
+            : findHandleSlotAnchor(article, meta, slots);
         if (!anchor) {
           if (existing) existing.remove();
           return;
@@ -167,10 +183,13 @@
         const isLight = theme === 'light';
         const sig = `${label}|${info.isNewAccount ? 1 : 0}|${theme}|${i18n.lang}`;
 
-        // On focal 2-line User-Name headers, ensure the @handle wrapper flows horizontally
+        // On Classic focal 2-line User-Name headers, ensure the @handle wrapper flows horizontally
         // so the follower badge sits beside @handle instead of wrapping onto a 3rd line.
-        const userRow = (slots && slots.userNameRow) || article.querySelector('[data-testid="User-Name"]');
-        if (isFocalDetail && anchor.parentElement && anchor.parentElement !== userRow) {
+        // Next-Web already wraps @handle inside `flex max-w-full min-w-0 items-center gap-2`.
+        const userRow = frontendMode === 'next'
+          ? null
+          : ((slots && slots.userNameRow) || article.querySelector('[data-testid="User-Name"]'));
+        if (frontendMode !== 'next' && isFocalDetail && anchor.parentElement && anchor.parentElement !== userRow) {
           const parentLinks = typeof anchor.parentElement.querySelectorAll === 'function'
             ? anchor.parentElement.querySelectorAll('a[href]').length
             : 2;

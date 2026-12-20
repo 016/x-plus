@@ -13,24 +13,143 @@
   const SPIKE_VIEWS_DELTA = 50;                  // >= 50 views jump after 1 min
   const MIN_CHANGE_INTERVAL_MS = 10 * 60 * 1000; // 10 min if any tracked metric changed
   const MAX_FLAT_INTERVAL_MS = 30 * 60 * 1000;   // 30 min heartbeat even when flat
-  const TARGET_WINDOW_MS = 60 * 60 * 1000;       // 1 hour preferred comparison window
-  const MIN_WINDOW_MATCH_MS = 30 * 60 * 1000;    // 30 min lower bound for 1h match
-  const MAX_WINDOW_MATCH_MS = 120 * 60 * 1000;   // 2 hour upper bound for 1h match
+  const DEFAULT_ANCHOR_GAP_MS = 60 * 60 * 1000;  // 60 min default lookback anchor gap
+  const ZERO_DROP_CONFIRM_MS = 5 * 1000;         // Require consecutive confirmation for >=2 -> 0 drops
+
+  function toOptionalNonNegInt(val) {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return undefined;
+    return Math.max(0, Math.trunc(val));
+  }
+
+  /**
+   * Build a field-aware observation from a normalized tweet so missing (`undefined`) fields
+   * are distinguished from explicit `0` values during write-time reconciliation.
+   */
+  function buildSampleObservation(tweet, nowMs = Date.now()) {
+    if (!tweet || typeof tweet !== 'object' || typeof tweet.views !== 'number' || !Number.isFinite(tweet.views)) {
+      return null;
+    }
+    const views = Math.max(0, Math.trunc(tweet.views));
+    const likes = toOptionalNonNegInt(tweet.likes);
+    const bookmarks = toOptionalNonNegInt(tweet.bookmarks);
+    const rt = toOptionalNonNegInt(tweet.retweets);
+    const qt = toOptionalNonNegInt(tweet.quotes);
+    const hasRt = rt !== undefined;
+    const hasQt = qt !== undefined;
+    const reposts = hasRt || hasQt ? (hasRt ? rt : 0) + (hasQt ? qt : 0) : undefined;
+    return {
+      t: Math.trunc(nowMs),
+      views,
+      likes,
+      bookmarks,
+      reposts,
+      repostsPartial: hasRt !== hasQt
+    };
+  }
+
+  /**
+   * Merge two observations for the same tweet within a single debounce flush window
+   * without letting partial/missing fields wipe already-captured counts.
+   */
+  function mergePendingObservation(prevObs, nextObs) {
+    if (!prevObs) return nextObs;
+    if (!nextObs) return prevObs;
+
+    const mergeMetric = (prevVal, nextVal, prevPartial = false, nextPartial = false) => {
+      if (nextVal === undefined) return { val: prevVal, partial: prevPartial };
+      if (prevVal === undefined) return { val: nextVal, partial: nextPartial };
+      if (nextPartial && !prevPartial && nextVal < prevVal) {
+        return { val: prevVal, partial: prevPartial };
+      }
+      if (nextVal === 0 && prevVal >= 2) {
+        return { val: prevVal, partial: prevPartial };
+      }
+      return { val: nextVal, partial: nextPartial };
+    };
+
+    const likes = mergeMetric(prevObs.likes, nextObs.likes);
+    const bookmarks = mergeMetric(prevObs.bookmarks, nextObs.bookmarks);
+    const reposts = mergeMetric(
+      prevObs.reposts,
+      nextObs.reposts,
+      Boolean(prevObs.repostsPartial),
+      Boolean(nextObs.repostsPartial)
+    );
+
+    return {
+      t: Math.max(prevObs.t, nextObs.t),
+      views: Math.max(prevObs.views, nextObs.views),
+      likes: likes.val,
+      bookmarks: bookmarks.val,
+      reposts: reposts.val,
+      repostsPartial: reposts.partial
+    };
+  }
+
+  /**
+   * Reconcile a new observation against the previous stored 5-tuple before persisting:
+   * - Missing (`undefined`) fields inherit the previous sample instead of coercing to `0`.
+   * - Views are enforced monotonically non-decreasing.
+   * - High-magnitude drops to zero (`prev >= 2 -> 0`) are guarded until consecutively confirmed.
+   * - Single-unit drops (`prev === 1 -> 0`) are allowed so genuine unlikes/unbookmarks record cleanly.
+   * Pure helper exported for unit testing.
+   */
+  function reconcileSampleWithPrev(prevTuple, obs, opts = {}) {
+    if (!obs) return null;
+    if (!Array.isArray(prevTuple) || prevTuple.length < 5) {
+      return [
+        obs.t,
+        obs.views,
+        obs.likes !== undefined ? obs.likes : 0,
+        obs.bookmarks !== undefined ? obs.bookmarks : 0,
+        obs.reposts !== undefined ? obs.reposts : 0
+      ];
+    }
+
+    const zeroConfirmMap = opts.zeroConfirmMap || null;
+    const tweetId = opts.tweetId ? String(opts.tweetId) : '';
+    const confirmGapMs = Number.isFinite(opts.confirmGapMs) ? opts.confirmGapMs : ZERO_DROP_CONFIRM_MS;
+
+    const views = Math.max(prevTuple[1], obs.views);
+
+    const reconcileField = (idx, incoming, prevVal, isPartial = false) => {
+      if (incoming === undefined || (isPartial && incoming < prevVal)) {
+        return prevVal;
+      }
+      const key = zeroConfirmMap && tweetId ? `${tweetId}:${idx}` : null;
+      if (incoming === 0 && prevVal >= 2) {
+        if (key) {
+          const pending = zeroConfirmMap.get(key);
+          if (pending && obs.t - pending.firstTs >= confirmGapMs) {
+            zeroConfirmMap.delete(key);
+            return 0;
+          }
+          if (!pending) {
+            if (zeroConfirmMap.size > 2000) zeroConfirmMap.clear();
+            zeroConfirmMap.set(key, { firstTs: obs.t });
+          }
+        }
+        return prevVal;
+      }
+      if (key) zeroConfirmMap.delete(key);
+      return incoming;
+    };
+
+    const likes = reconcileField(2, obs.likes, prevTuple[2]);
+    const bookmarks = reconcileField(3, obs.bookmarks, prevTuple[3]);
+    const reposts = reconcileField(4, obs.reposts, prevTuple[4], Boolean(obs.repostsPartial));
+    return [obs.t, views, likes, bookmarks, reposts];
+  }
 
   /**
    * Build a compact 5-tuple [t, views, likes, bookmarks, reposts] from a normalized tweet.
    * Reposts = pure retweets + quotes (matches X's native repost counter).
+   * When `fallbackTuple` is supplied, missing fields inherit prior values and transient glitches are guarded.
    */
-  function buildSampleTuple(tweet, nowMs = Date.now()) {
-    if (!tweet || typeof tweet !== 'object' || typeof tweet.views !== 'number' || !Number.isFinite(tweet.views)) {
-      return null;
-    }
-    const v = Math.max(0, Math.trunc(tweet.views));
-    const l = typeof tweet.likes === 'number' && Number.isFinite(tweet.likes) ? Math.max(0, Math.trunc(tweet.likes)) : 0;
-    const b = typeof tweet.bookmarks === 'number' && Number.isFinite(tweet.bookmarks) ? Math.max(0, Math.trunc(tweet.bookmarks)) : 0;
-    const rt = typeof tweet.retweets === 'number' && Number.isFinite(tweet.retweets) ? Math.max(0, Math.trunc(tweet.retweets)) : 0;
-    const qt = typeof tweet.quotes === 'number' && Number.isFinite(tweet.quotes) ? Math.max(0, Math.trunc(tweet.quotes)) : 0;
-    return [Math.trunc(nowMs), v, l, b, rt + qt];
+  function buildSampleTuple(tweet, nowMs = Date.now(), fallbackTuple = null) {
+    const obs = buildSampleObservation(tweet, nowMs);
+    if (!obs) return null;
+    return reconcileSampleWithPrev(fallbackTuple, obs);
   }
 
   /**
@@ -156,55 +275,171 @@
   }
 
   /**
-   * Compute 4-metric growth delta (Views, Likes, Bookmarks, Reposts) relative to
-   * the snapshot closest to 1 hour ago (30m–2h window), falling back to earliest baseline.
+   * Non-destructively sanitize historical samples for display and delta calculation:
+   * - Smooth historical monotonic dips in views (index 1).
+   * - Repair transient sandwich drops to 0 (`prev > 0 -> 0 -> later > 0`) on likes/bookmarks/reposts.
+   * - Guard unconfirmed trailing high-magnitude drops to 0 (`prev >= 2 -> 0`), while preserving
+   *   genuine single drops (`1 -> 0`) and consecutively confirmed zeros (`prev -> 0 -> 0`).
    * Pure helper exported for unit testing.
    */
-  function computeTrafficDelta(samples, liveTuple, nowMs = Date.now()) {
-    if (!Array.isArray(samples) || samples.length === 0) return null;
+  function sanitizeSamples(samples) {
+    if (!Array.isArray(samples) || samples.length === 0) return [];
+    const cleaned = [];
+    for (const s of samples) {
+      if (!Array.isArray(s) || s.length < 5) continue;
+      cleaned.push([
+        Number(s[0]) || 0,
+        Math.max(0, Math.trunc(Number(s[1]) || 0)),
+        Math.max(0, Math.trunc(Number(s[2]) || 0)),
+        Math.max(0, Math.trunc(Number(s[3]) || 0)),
+        Math.max(0, Math.trunc(Number(s[4]) || 0))
+      ]);
+    }
+    if (cleaned.length <= 1) return cleaned;
 
-    const latestStored = samples[samples.length - 1];
-    const current =
-      liveTuple && liveTuple[0] >= latestStored[0]
-        ? liveTuple
-        : latestStored;
+    for (let i = 1; i < cleaned.length; i++) {
+      if (cleaned[i][1] < cleaned[i - 1][1]) {
+        cleaned[i][1] = cleaned[i - 1][1];
+      }
+    }
 
-    // Prefer reference sample closest to 1h ago (within 30m..2h), else earliest baseline
-    let ref = samples[0];
-    let bestWindowDist = Infinity;
-    for (let i = 0; i < samples.length; i++) {
-      const s = samples[i];
-      const dt = current[0] - s[0];
-      if (dt >= MIN_WINDOW_MATCH_MS && dt <= MAX_WINDOW_MATCH_MS) {
-        const dist = Math.abs(dt - TARGET_WINDOW_MS);
-        if (dist < bestWindowDist) {
-          bestWindowDist = dist;
-          ref = s;
+    for (const idx of [2, 3, 4]) {
+      for (let i = 1; i < cleaned.length; i++) {
+        const prev = cleaned[i - 1][idx];
+        const curr = cleaned[i][idx];
+        if (curr === 0 && prev > 0) {
+          let hasLaterPositive = false;
+          for (let j = i + 1; j < cleaned.length; j++) {
+            if (cleaned[j][idx] > 0) {
+              hasLaterPositive = true;
+              break;
+            }
+          }
+          if (hasLaterPositive || (i === cleaned.length - 1 && prev >= 2)) {
+            cleaned[i][idx] = prev;
+          }
         }
       }
     }
 
+    return cleaned;
+  }
+
+  /**
+   * Pick the most recent historical snapshot at least `anchorGapMs` older than `current`
+   * (no upper time cap, so overnight gaps anchor to the last pre-sleep snapshot instead of
+   * falling back to `series[0]`). Falls back to `series[0]` only when all snapshots are newer.
+   * Pure helper exported for unit testing.
+   */
+  function selectAnchorSample(series, current, anchorGapMs = DEFAULT_ANCHOR_GAP_MS) {
+    if (!Array.isArray(series) || series.length === 0) return null;
+    const refCurrent = current || series[series.length - 1];
+    const gapThreshold =
+      Number.isFinite(anchorGapMs) && anchorGapMs > 0
+        ? anchorGapMs
+        : DEFAULT_ANCHOR_GAP_MS;
+
+    const searchStart =
+      series.length > 1 && series[series.length - 1][0] >= refCurrent[0]
+        ? series.length - 2
+        : series.length - 1;
+
+    for (let i = searchStart; i >= 0; i--) {
+      const dt = refCurrent[0] - series[i][0];
+      if (dt >= gapThreshold) {
+        return {
+          ref: series[i],
+          refIndex: i,
+          isFallbackFirst: false,
+          isAnchorFirst: i === 0
+        };
+      }
+    }
+
+    return {
+      ref: series[0],
+      refIndex: 0,
+      isFallbackFirst: true,
+      isAnchorFirst: true
+    };
+  }
+
+  /**
+   * Compute 4-metric growth delta (Views, Likes, Bookmarks, Reposts) relative to
+   * the most recent snapshot at least `anchorGapMs` ago (default 60m), falling back to earliest baseline.
+   * Also returns full-cycle totals relative to `series[0]` for tooltip and popover secondary context.
+   * Pure helper exported for unit testing.
+   */
+  function computeTrafficDelta(samples, liveTuple, nowMs = Date.now(), opts = {}) {
+    const cleanStored = sanitizeSamples(samples);
+    if (cleanStored.length === 0) return null;
+
+    const latestStored = cleanStored[cleanStored.length - 1];
+    let cleanLive = null;
+    if (Array.isArray(liveTuple) && liveTuple.length >= 5 && liveTuple[0] >= latestStored[0]) {
+      const lv = Math.max(latestStored[1], Math.max(0, Math.trunc(Number(liveTuple[1]) || 0)));
+      const cleanMetric = (idx) => {
+        const raw = Math.max(0, Math.trunc(Number(liveTuple[idx]) || 0));
+        return raw === 0 && latestStored[idx] >= 2 ? latestStored[idx] : raw;
+      };
+      cleanLive = [
+        Number(liveTuple[0]) || latestStored[0],
+        lv,
+        cleanMetric(2),
+        cleanMetric(3),
+        cleanMetric(4)
+      ];
+    }
+
+    const current = cleanLive || latestStored;
+
+    // Combine sanitized stored history with current live point for chart display if newer & changed
+    const series =
+      cleanLive &&
+      cleanLive[0] - latestStored[0] >= MIN_SPIKE_INTERVAL_MS &&
+      (cleanLive[1] !== latestStored[1] ||
+        cleanLive[2] !== latestStored[2] ||
+        cleanLive[3] !== latestStored[3] ||
+        cleanLive[4] !== latestStored[4])
+        ? [...cleanStored, cleanLive]
+        : cleanStored.slice();
+
+    const anchorGapMs =
+      opts && Number.isFinite(opts.anchorGapMs) && opts.anchorGapMs > 0
+        ? opts.anchorGapMs
+        : DEFAULT_ANCHOR_GAP_MS;
+    const anchorInfo = selectAnchorSample(series, current, anchorGapMs);
+    const ref = anchorInfo.ref;
+    const refIndex = anchorInfo.refIndex;
+    const first = series[0];
+
     const elapsedMs = Math.max(0, current[0] - ref[0]);
     const dv = Math.max(0, current[1] - ref[1]);
-    const dl = Math.max(0, current[2] - ref[2]);
-    const db = Math.max(0, current[3] - ref[3]);
-    const dr = Math.max(0, current[4] - ref[4]);
+    const dl = current[2] - ref[2];
+    const db = current[3] - ref[3];
+    const dr = current[4] - ref[4];
     const hasGrowth = elapsedMs >= MIN_SPIKE_INTERVAL_MS && (dv > 0 || dl > 0 || db > 0 || dr > 0);
     const viewsPerHour = elapsedMs >= MIN_SPIKE_INTERVAL_MS
       ? Math.round((dv / elapsedMs) * 3600000)
       : null;
 
-    // Combine stored history with current live point for chart display if newer
-    const series =
-      liveTuple && liveTuple[0] - latestStored[0] >= MIN_SPIKE_INTERVAL_MS &&
-      (liveTuple[1] !== latestStored[1] || liveTuple[2] !== latestStored[2] ||
-       liveTuple[3] !== latestStored[3] || liveTuple[4] !== latestStored[4])
-        ? [...samples, liveTuple]
-        : samples.slice();
+    const totalElapsedMs = Math.max(0, current[0] - first[0]);
+    const totalDv = Math.max(0, current[1] - first[1]);
+    const totalDl = current[2] - first[2];
+    const totalDb = current[3] - first[3];
+    const totalDr = current[4] - first[4];
+    const totalViewsPerHour = totalElapsedMs >= MIN_SPIKE_INTERVAL_MS
+      ? Math.round((totalDv / totalElapsedMs) * 3600000)
+      : null;
 
     return {
       ref,
+      refIndex,
+      first,
       current,
+      isFallbackFirst: anchorInfo.isFallbackFirst,
+      isAnchorFirst: anchorInfo.isAnchorFirst,
+      anchorGapMs,
       elapsedMs,
       spanLabel: formatElapsedSpan(elapsedMs),
       dv,
@@ -212,6 +447,13 @@
       db,
       dr,
       viewsPerHour,
+      totalElapsedMs,
+      totalSpanLabel: formatElapsedSpan(totalElapsedMs),
+      totalDv,
+      totalDl,
+      totalDb,
+      totalDr,
+      totalViewsPerHour,
       hasGrowth,
       sampleCount: series.length,
       series
@@ -241,8 +483,10 @@
     /** @type {Map<string, { id: string, day: string, updatedAt: number, samples: number[][] }>} */
     const memCache = new Map();
     const loadedIds = new Set();
-    /** @type {Map<string, number[]>} */
+    /** @type {Map<string, ReturnType<typeof buildSampleObservation>>} */
     const pendingObs = new Map();
+    /** @type {Map<string, { firstTs: number }>} */
+    const zeroConfirmMap = new Map();
     const preloadingIds = new Set();
 
     function setMem(id, record) {
@@ -295,9 +539,11 @@
 
     function observeTweet(tweet, nowMs = Date.now()) {
       if (!tweet || !tweet.id) return;
-      const tuple = buildSampleTuple(tweet, nowMs);
-      if (!tuple) return;
-      pendingObs.set(String(tweet.id), tuple);
+      const obs = buildSampleObservation(tweet, nowMs);
+      if (!obs) return;
+      const id = String(tweet.id);
+      const prevObs = pendingObs.get(id);
+      pendingObs.set(id, prevObs ? mergePendingObservation(prevObs, obs) : obs);
       scheduleFlush();
     }
 
@@ -320,14 +566,16 @@
         const db = await openDB();
         if (!db) {
           // Fallback to in-memory-only tracking if IndexedDB is unavailable (e.g. restricted mode)
-          for (const [id, tuple] of batch) {
+          for (const [id, obs] of batch) {
             const existing = memCache.get(id);
             if (!existing) {
+              const tuple = reconcileSampleWithPrev(null, obs, { zeroConfirmMap, tweetId: id });
               setMem(id, { id, day: toDayKey(tuple[0]), updatedAt: tuple[0], samples: [tuple] });
             } else {
+              const last = existing.samples[existing.samples.length - 1];
+              const tuple = reconcileSampleWithPrev(last, obs, { zeroConfirmMap, tweetId: id });
               existing.updatedAt = tuple[0];
               existing.day = toDayKey(tuple[0]);
-              const last = existing.samples[existing.samples.length - 1];
               if (shouldAppendSample(last, tuple)) {
                 existing.samples = thinSamples([...existing.samples, tuple]);
               }
@@ -344,12 +592,13 @@
           const tx = db.transaction(STORE_NAME, 'readwrite');
           const store = tx.objectStore(STORE_NAME);
 
-          for (const [id, tuple] of batch) {
+          for (const [id, obs] of batch) {
             const getReq = store.get(id);
             getReq.onsuccess = () => {
               const prev = getReq.result;
               let next;
               if (!prev || !Array.isArray(prev.samples) || prev.samples.length === 0) {
+                const tuple = reconcileSampleWithPrev(null, obs, { zeroConfirmMap, tweetId: id });
                 next = {
                   id,
                   day: toDayKey(tuple[0]),
@@ -358,6 +607,7 @@
                 };
               } else {
                 const last = prev.samples[prev.samples.length - 1];
+                const tuple = reconcileSampleWithPrev(last, obs, { zeroConfirmMap, tweetId: id });
                 const samples = shouldAppendSample(last, tuple)
                   ? thinSamples([...prev.samples, tuple])
                   : prev.samples;
@@ -535,6 +785,7 @@
 
     async function clear() {
       pendingObs.clear();
+      zeroConfirmMap.clear();
       memCache.clear();
       loadedIds.clear();
       const db = await openDB();
@@ -631,8 +882,15 @@
     DB_NAME,
     MAX_RECORDS,
     MAX_SAMPLES_PER_TWEET,
+    DEFAULT_ANCHOR_GAP_MS,
+    ZERO_DROP_CONFIRM_MS,
     createTrafficDB,
+    buildSampleObservation,
+    mergePendingObservation,
+    reconcileSampleWithPrev,
     buildSampleTuple,
+    sanitizeSamples,
+    selectAnchorSample,
     shouldAppendSample,
     thinSamples,
     selectEvictionIds,

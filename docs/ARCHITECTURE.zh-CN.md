@@ -20,13 +20,19 @@ ISOLATED 隔离世界：src/content/bridge.js
   │
   ▼
 MAIN 主世界：src/content/core/* + src/content/modules/*
-  ├─ sniffer.js   ：document_start 被动旁路 XHR / fetch，配合 Redux / React Fiber 兜底回捞
-  ├─ extractor.js ：将 GraphQL 与 Redux/Fiber 数据归一化为统一的 Tweet + User 实体
+  ├─ sniffer.js   ：document_start 被动旁路 XHR / fetch（覆盖 x.com 与 api.x.com），配合 Redux 订阅与 Relay store.notify 实时钩子
+  ├─ extractor.js ：双 Schema 归一化器（兼容旧版 GraphQL/Redux 与新版 x-web Relay __ref/__refs 及 api.x.com JSON）
   ├─ store.js     ：定长 LRU 仓库（3000 推文 / 1500 作者），防止长时挂机内存膨胀
   ├─ events.js    ：错误隔离事件总线（'tweet:ingested'、'user:ingested'、'config:changed'、'render:after'）
-  ├─ dom.js       ：引用卡片/正文链接隔离、LCA 操作栏定位、三主题色彩采样、Trusted-Types 安全节点工厂
-  └─ kernel.js    ：模块注册中心、RAF 节流 MutationObserver 调度器、window.XPlus 公共接口
+  ├─ dom.js       ：共享工具层、引用卡片隔离、三主题色彩采样、Trusted-Types 安全 SVG 工厂
+  ├─ adapters.js  ：逐卡片双前端适配器（ClassicAdapter 适配旧版 RNW + NextXDSAdapter 适配新版 x-web Tailwind XDS）
+  └─ kernel.js    ：模块注册中心、动态双引擎渲染调度器、SPA 路由监听、window.XPlus 公共与诊断接口
 ```
+
+### 双前端动态适配架构（v0.6.0+）
+X 按路由分批灰度切流至新一代 `x-web` 前端（React + Relay + Tailwind XDS），同一浏览器会话中可能同时并存旧版 Classic RNW（如 `/home`）与新版 `x-web`（如 `/<handle>`、`/status/:id`）。XPlus 通过两层解耦实现无缝热切：
+1. **双引擎数据采集**：`sniffer.js` 同时放行 `x.com/i/api/` 与 `api.x.com/graphql/`，兼容旧版 Redux 订阅，并通过有界 React Fiber 回溯（<0.5ms）定位新版 Relay Environment、挂钩 `relayStore.notify`（150ms 节流）直读首屏 SSR 与滚动增量数据；`extractor.js` 提供 O(N) 的 `ingestRelaySource`（基于 `deref`/`derefList` 解包 `__ref`/`__refs`）并在 `ingestPayload` 中同步支持新版原始 JSON Schema。
+2. **逐卡片双适配器路由（`adapters.js`）**：每次渲染时由 `queryAllArticles()` 按每张卡片 DOM 特征动态分发给 `ClassicAdapter`（`article[data-testid="tweet"]`）或 `NextXDSAdapter`（非嵌套 `article` 含 `.x-engagement-button` 或广告特征），无需全局锁死模式，实现 SPA 软路由免刷新热切与混合页面 100% 兼容。
 
 ### 为什么全量禁止 `innerHTML`？
 所有注入到 X 页面的 DOM 与 SVG 节点均通过 `document.createElement`、`document.createElementNS` 与 `textContent` 构建，100% 免疫 XSS 注入与浏览器 Trusted Types 策略拦截。

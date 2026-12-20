@@ -95,9 +95,13 @@
     }
   }
 
-  function findMountTarget(article, slots, isFocalDetail) {
+  function findMountTarget(article, slots, isFocalDetail, frontendMode) {
     const copyBtn = article.querySelector('[data-xplus="copy-md"]');
     if (copyBtn) return { mode: 'after', el: copyBtn };
+
+    if (frontendMode === 'next' && slots.rightGroup) {
+      return { mode: 'append', el: slots.rightGroup };
+    }
 
     if (isFocalDetail && slots.bar) {
       return { mode: 'append', el: slots.bar };
@@ -124,7 +128,8 @@
       order: 36,
 
       render(ctx) {
-        const { article, meta, rec, slots, baseColor, isFocalDetail, config, store, dom, i18n } = ctx;
+        const { article, frontendMode, meta, rec, slots, baseColor, isFocalDetail, config, store, dom, i18n } = ctx;
+        const isNext = frontendMode === 'next';
         let btn = article.querySelector('[data-xplus="media-dl"]');
         const items = config.showMediaDownload ? resolveMediaItems(rec, meta) : [];
 
@@ -133,10 +138,10 @@
           return;
         }
 
-        const target = findMountTarget(article, slots, isFocalDetail);
+        const target = findMountTarget(article, slots, isFocalDetail, frontendMode);
         if (!target) return;
 
-        const iconSize = isFocalDetail ? '22.5px' : '18.75px';
+        const iconSize = isFocalDetail ? (isNext ? '20px' : '22.5px') : '18.75px';
 
         if (!btn) {
           btn = document.createElement('button');
@@ -254,6 +259,21 @@
 
         // Keep live references fresh across virtual-scroll recycling
         btn.setAttribute('data-xplus-tid', meta.tweetId);
+        const targetCls = isNext
+          ? 'group x-engagement-button transition-colors hover:text-brand text-secondary'
+          : '';
+        if (btn.className !== targetCls) {
+          btn.className = targetCls;
+        }
+        if (isNext) {
+          btn.style.padding = '0 5px';
+          btn.style.marginLeft = '0px';
+          btn.style.minWidth = 'auto';
+        } else {
+          btn.style.padding = '0';
+          btn.style.marginLeft = '8px';
+          btn.style.minWidth = '';
+        }
         btn.__xplusBaseColor = baseColor;
         btn.__xplusLive = { meta, store, i18n, iconSize };
         if (!btn.__xplusDone && !btn.__xplusHovered && btn.style.color !== baseColor) {
